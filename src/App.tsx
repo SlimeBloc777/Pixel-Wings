@@ -68,11 +68,14 @@ import {
 import { getBossDef } from './game/bosses';
 import { arcadeAudio } from './game/audio';
 import {
+  APP_VERSION,
   BIRD_SKINS,
+  BUG_REPORT_URL,
   GAME_MAPS,
   isChristmasEventActive,
   MAGNET_DURATION,
   SLOWMO_DURATION,
+  UPDATE_SPLASH_TEXT,
 } from './game/constants';
 import {
   applyQuestProgress,
@@ -235,6 +238,33 @@ function isSafeGithubReleaseUrl(raw?: string): boolean {
   }
 }
 
+function detectBugReportPlatform(): 'Android' | 'iOS/Safari' | 'Web' {
+  if (getPixelWingAndroidBridge()) return 'Android';
+  if (typeof navigator !== 'undefined') {
+    const ua = navigator.userAgent || '';
+    const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isSafari = /Safari/i.test(ua) && !/Chrome|CriOS|FxiOS|Edg|OPR|Android/i.test(ua);
+    if (isIOS || isSafari) return 'iOS/Safari';
+  }
+  return 'Web';
+}
+
+function buildBugReportUrl(version: string, platform: string, lastActiveMode: string): string {
+  const params = new URLSearchParams({
+    title: `[Bug] Error en ${lastActiveMode} (v${version} - ${platform})`,
+    body: [
+      '### Descripción del error',
+      'Describe qué ocurrió y cómo reproducirlo.',
+      '',
+      '### Información automática',
+      `- **Versión:** ${version}`,
+      `- **Plataforma:** ${platform}`,
+      `- **Último modo/pantalla (lastActiveMode):** ${lastActiveMode}`,
+    ].join('\n'),
+  });
+  return `${BUG_REPORT_URL}?${params.toString()}`;
+}
+
 function PixelWingApp() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<PixelWingEngine | null>(null);
@@ -276,6 +306,7 @@ function PixelWingApp() {
   const [activeModal, setActiveModal] = useState<
     'none' | 'leaderboard' | 'skins' | 'settings' | 'achievements' | 'lan' | 'quests' | 'adventure' | 'party'
   >('none');
+  const [lastActiveMode, setLastActiveMode] = useState<string>('title');
   const [activeAdventureWorld, setActiveAdventureWorld] = useState<number>(1);
   const [todayKey, setTodayKey] = useState<string>(() => getLocalDateKey());
 
@@ -2375,7 +2406,35 @@ function PixelWingApp() {
     setActiveModal('skins');
   };
 
+  const resolveCurrentModeLabel = (): string => {
+    if (activeModal !== 'none' && activeModal !== 'settings') {
+      return activeModal;
+    }
+    if (hud.boss) {
+      return hud.boss.isBossRush ? 'boss_rush' : `boss_world_${hud.boss.world}`;
+    }
+    if (hud.adventureProgress) {
+      return `adventure_w${hud.adventureProgress.world}_s${hud.adventureProgress.stage}`;
+    }
+    if (hud.race) {
+      return activeRoomSource === 'p2p' ? 'online_race' : 'lan_race';
+    }
+    if (hud.battle) {
+      return activeRoomSource === 'p2p' ? 'online_battle' : 'lan_battle';
+    }
+    if (lanRoom?.status === 'playing' || localBotMatchActive) {
+      const mode = localBotMatchActive ? localBotMode : (lanRoom?.gameMode ?? mpMode);
+      const prefix = activeRoomSource === 'p2p' ? 'online' : localBotMatchActive ? 'bots' : 'lan';
+      return `${prefix}_${mode}`;
+    }
+    if (hud.gameState === 'PLAYING' || hud.gameState === 'PAUSED' || hud.gameState === 'GAME_OVER') {
+      return `classic_${hud.gameState.toLowerCase()}`;
+    }
+    return 'title';
+  };
+
   const openSettingsModal = () => {
+    setLastActiveMode(resolveCurrentModeLabel());
     arcadeAudio.click();
     setActiveModal('settings');
   };
@@ -2609,6 +2668,11 @@ function PixelWingApp() {
                   </>
                 )}
               </h1>
+              <div className="flex justify-center pt-0.5">
+                <span className="inline-block font-arcade text-[10px] sm:text-xs text-yellow-300 text-pixel-shadow animate-splash-pulse tracking-tight select-none pointer-events-none">
+                  {UPDATE_SPLASH_TEXT}
+                </span>
+              </div>
               <p className="text-xs sm:text-sm font-medium text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">
                 {t.subtitle}
               </p>
@@ -3467,6 +3531,16 @@ function PixelWingApp() {
                 language={language}
                 graphics={graphics}
                 showHaptics={false}
+                reportBugUrl={buildBugReportUrl(
+                  getPixelWingAndroidBridge()?.getAppVersion?.() || APP_VERSION,
+                  detectBugReportPlatform(),
+                  lastActiveMode,
+                )}
+                onOpenExternalUrl={
+                  isAndroidRuntime
+                    ? (url) => getPixelWingAndroidBridge()?.openExternalUrl?.(url)
+                    : undefined
+                }
                 onChangeLanguage={handleChangeLanguage}
                 onChangeGraphics={handleChangeGraphics}
                 onClose={() => setActiveModal('none')}

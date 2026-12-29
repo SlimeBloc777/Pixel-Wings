@@ -107,8 +107,24 @@ html.tv-mode [role="dialog"] {
   animation: arcade-pop 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes splash-pulse {
+  0%,
+  100% {
+    transform: rotate(-6deg) scale(1);
+  }
+  50% {
+    transform: rotate(-6deg) scale(1.07);
+  }
+}
+
+.animate-splash-pulse {
+  animation: splash-pulse 1.35s ease-in-out infinite;
+  transform: rotate(-6deg);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-arcade-pop {
+  .animate-arcade-pop,
+  .animate-splash-pulse {
     animation: none;
   }
   .arcade-btn-shadow:active {

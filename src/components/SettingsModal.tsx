@@ -1,4 +1,4 @@
-import { Globe, Monitor, Sparkles, Gauge, Vibrate, X } from 'lucide-react';
+import { Bug, Globe, Monitor, Sparkles, Gauge, Vibrate, X } from 'lucide-react';
 import { LANGUAGE_OPTIONS, type TranslationStrings } from '../game/i18n';
 import type {
   BackdropMode,
@@ -14,6 +14,8 @@ interface SettingsModalProps {
   language: LanguageId;
   graphics: GraphicsSettings;
   showHaptics?: boolean;
+  reportBugUrl?: string;
+  onOpenExternalUrl?: (url: string) => void;
   onChangeLanguage: (lang: LanguageId) => void;
   onChangeGraphics: (patch: Partial<GraphicsSettings>) => void;
   onClose: () => void;
@@ -26,6 +28,8 @@ export function SettingsModal({
   language,
   graphics,
   showHaptics = false,
+  reportBugUrl,
+  onOpenExternalUrl,
   onChangeLanguage,
   onChangeGraphics,
   onClose,
@@ -193,6 +197,27 @@ export function SettingsModal({
               {t.off}
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Report bug link */}
+      {reportBugUrl && (
+        <div className="pt-2 border-t border-[#263854]">
+          <a
+            href={reportBugUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => {
+              if (onOpenExternalUrl) {
+                e.preventDefault();
+                onOpenExternalUrl(reportBugUrl);
+              }
+            }}
+            className="w-full py-2.5 px-3 rounded-lg bg-[#17253b] hover:bg-[#1e304c] border border-[#263854] hover:border-rose-400/60 text-rose-200 text-xs font-medium transition-colors inline-flex items-center justify-center gap-2"
+          >
+            <Bug className="w-3.5 h-3.5 text-rose-300 shrink-0" aria-hidden="true" />
+            <span>{t.reportBug}</span>
+          </a>
         </div>
       )}
     </div>

@@ -3235,19 +3235,21 @@ export class PixelWingEngine {
       ctx.restore();
 
       // Moving themed pillars with glowing rune caps
+      const topPillarStart = -this.viewOffsetY - 8;
       for (const pil of this.bossPillars) {
         const topH = Math.max(0, Math.round(pil.gapY - pil.gapHeight / 2));
+        const topSpan = topH - topPillarStart;
         const botY = Math.round(pil.gapY + pil.gapHeight / 2);
         const botH = Math.max(0, PLAY_HEIGHT - botY);
         const px = Math.round(pil.x);
-        // Top pillar
+        // Top pillar (extends to the very top of portrait viewports)
         if (topH > 0) {
           ctx.fillStyle = '#0f172a';
-          ctx.fillRect(px - 2, 0, pil.width + 4, topH + 2);
+          ctx.fillRect(px - 2, topPillarStart, pil.width + 4, topSpan + 2);
           ctx.fillStyle = def.darkColor;
-          ctx.fillRect(px, 0, pil.width, topH);
+          ctx.fillRect(px, topPillarStart, pil.width, topSpan);
           ctx.fillStyle = def.bodyColor;
-          ctx.fillRect(px + 4, 0, pil.width - 12, topH - 6);
+          ctx.fillRect(px + 4, topPillarStart, pil.width - 12, Math.max(0, topSpan - 6));
           ctx.fillStyle = def.accentColor;
           ctx.fillRect(px - 4, topH - 12, pil.width + 8, 12);
           ctx.fillStyle = def.eyeColor;

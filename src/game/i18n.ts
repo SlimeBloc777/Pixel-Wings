@@ -122,6 +122,7 @@ export interface TranslationStrings {
   fpsAuto: string;
   shakeLabel: string;
   hapticsLabel: string;
+  reportBug: string;
   on: string;
   off: string;
   floatStreak: (n: number) => string;
@@ -478,6 +479,7 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     fpsAuto: 'Auto',
     shakeLabel: 'Sacudida y destellos',
     hapticsLabel: 'Vibración háptica',
+    reportBug: 'Reportar error',
     on: 'Sí',
     off: 'No',
     floatStreak: (n) => `+${n} RACHA!`,
@@ -895,6 +897,7 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     fpsAuto: 'Auto',
     shakeLabel: 'Screen shake & flash',
     hapticsLabel: 'Haptic feedback',
+    reportBug: 'Report bug',
     on: 'On',
     off: 'Off',
     floatStreak: (n) => `+${n} STREAK!`,
@@ -1312,6 +1315,7 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     fpsAuto: 'Auto',
     shakeLabel: 'Tremor e brilho',
     hapticsLabel: 'Vibração tátil',
+    reportBug: 'Reportar erro',
     on: 'Sim',
     off: 'Não',
     floatStreak: (n) => `+${n} SEQ.!`,
@@ -1729,6 +1733,7 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     fpsAuto: 'Auto',
     shakeLabel: 'Secousses et flash',
     hapticsLabel: 'Vibrations haptiques',
+    reportBug: 'Signaler un bug',
     on: 'Oui',
     off: 'Non',
     floatStreak: (n) => `+${n} SÉRIE !`,
