@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "578105738760",
+    "project_id": "gen-lang-client-0228450427",
+    "storage_bucket": "gen-lang-client-0228450427.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:578105738760:android:44b8dbc6c8909d24b3b3bd",
+        "android_client_info": {
+          "package_name": "com.pixelwing.game"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "578105738760-vnq5rkkm8b7665jif9ms22pvpe3sech6.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.pixelwing.game",
+            "certificate_hash": "18c0f6181d8335c3b6c259b895f04f8ac8ddb315"
+          }
+        },
+        {
+          "client_id": "578105738760-qd8g7dl5ko5u3u45bq0to3t5ql4n2tvq.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCpYS0JiBx1I2ZK1RsxXCSIi-W4xXiGfbY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "578105738760-qd8g7dl5ko5u3u45bq0to3t5ql4n2tvq.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

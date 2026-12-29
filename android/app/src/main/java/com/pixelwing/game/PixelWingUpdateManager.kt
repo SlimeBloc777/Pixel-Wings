@@ -222,7 +222,7 @@ class PixelWingUpdateManager(
 
     private fun ensureReceiverRegistered() {
         if (receiverRegistered) return
-        val filter = IntentFilter(DownloadManager.DOWNLOAD_COMPLETE)
+        val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
         ContextCompat.registerReceiver(
             activity,
             downloadReceiver,

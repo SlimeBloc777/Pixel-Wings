@@ -444,6 +444,36 @@ function getUserDocValidationIssues(
   return issues;
 }
 
+async function resolveAuthEmailAndClaims(
+  user: User,
+  forceRefresh: boolean,
+): Promise<{
+  email: string;
+  tokenEmail: string;
+  tokenEmailVerified: boolean;
+}> {
+  const directEmail = (user.email ?? '').trim();
+  const providerEmail = (user.providerData?.find((p) => Boolean(p?.email))?.email ?? '').trim();
+  let tokenEmail = '';
+  let tokenEmailVerified = Boolean(user.emailVerified);
+  try {
+    const tokenResult = await user.getIdTokenResult(forceRefresh);
+    if (typeof tokenResult.claims?.email === 'string') {
+      tokenEmail = tokenResult.claims.email.trim();
+    }
+    if (typeof tokenResult.claims?.email_verified === 'boolean') {
+      tokenEmailVerified = tokenResult.claims.email_verified;
+    }
+  } catch {
+    // Keep best available email/flags when token refresh is unavailable (e.g. offline).
+  }
+  return {
+    email: tokenEmail || directEmail || providerEmail,
+    tokenEmail,
+    tokenEmailVerified,
+  };
+}
+
 export async function syncUserOnSignIn(
   user: User,
   localData: LocalSaveData,
@@ -451,7 +481,12 @@ export async function syncUserOnSignIn(
 ): Promise<{ profile: UserProfile; entry: LeaderboardEntry | null }> {
   const userPath = `users/${user.uid}`;
   const lbPath = `leaderboard/${user.uid}`;
-  const email = user.email ?? '';
+  const initialEmail = (
+    user.email ||
+    user.providerData?.find((p) => Boolean(p?.email))?.email ||
+    ''
+  ).trim();
+  let email = initialEmail;
   const fallbackName = sanitizeDisplayName(
     forcedDisplayName || user.displayName || email.split('@')[0] || 'Jugador',
   );
@@ -487,6 +522,13 @@ export async function syncUserOnSignIn(
 
   let profile: UserProfile;
   if (!existingProfile || !existingRaw) {
+    const claims = await resolveAuthEmailAndClaims(user, true);
+    if (claims.email) {
+      email = claims.email;
+    }
+    const effectiveName = sanitizeDisplayName(
+      forcedDisplayName || user.displayName || email.split('@')[0] || 'Jugador',
+    );
     const mergedCoins = clampInt(localData.totalCoins, MAX_PLAUSIBLE_COINS);
     const mergedBest = clampInt(localData.bestScore, MAX_PLAUSIBLE_SCORE);
     const mergedGames = clampInt(localData.gamesPlayed, 9999999);
@@ -507,32 +549,105 @@ export async function syncUserOnSignIn(
     const initialSelectedMap = initialUnlockedMaps.includes(localData.selectedMap)
       ? localData.selectedMap
       : 'default';
+
+    const createPayload: Record<string, unknown> = {
+      uid: user.uid,
+      email,
+      displayName: effectiveName,
+      unlockedSkins,
+      selectedSkin,
+      unlockedMaps: initialUnlockedMaps,
+      selectedMap: initialSelectedMap,
+      totalCoins: mergedCoins,
+      bestScore: mergedBest,
+      gamesPlayed: mergedGames,
+      soundMuted: Boolean(localData.soundMuted),
+      dailyQuests: initialQuests,
+      adventure: initialAdventure,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+
+    const buildCreateDiagnostic = (
+      via: string,
+      err: unknown,
+      payload: Record<string, unknown>,
+      tokenEmail: string,
+      tokenEmailVerified: boolean,
+    ): FirestoreDiagnostic => {
+      const targetEmail = typeof payload.email === 'string' ? payload.email : '';
+      return {
+        via,
+        code: getFirestoreErrorCode(err) || undefined,
+        fields: Object.keys(payload).slice(0, 16),
+        flags: {
+          uidMatch: payload.uid === user.uid,
+          emailPresent: targetEmail.length > 0,
+          emailValidLen: targetEmail.length >= 3 && targetEmail.length <= 254,
+          emailMatch:
+            !tokenEmail || targetEmail.toLowerCase() === tokenEmail.toLowerCase(),
+          emailVerified: Boolean(user.emailVerified),
+          tokenEmailVerified,
+          skinOk: unlockedSkins.includes(selectedSkin),
+          mapOk: initialUnlockedMaps.includes(initialSelectedMap),
+          dqOk: isValidDailyQuestsDoc(payload.dailyQuests),
+          advOk: isValidAdventureDoc(payload.adventure),
+        },
+      };
+    };
+
     try {
-      await setDoc(doc(db, 'users', user.uid), {
-        uid: user.uid,
-        email,
-        displayName: fallbackName,
-        unlockedSkins,
-        selectedSkin,
-        unlockedMaps: initialUnlockedMaps,
-        selectedMap: initialSelectedMap,
-        totalCoins: mergedCoins,
-        bestScore: mergedBest,
-        gamesPlayed: mergedGames,
-        soundMuted: Boolean(localData.soundMuted),
-        dailyQuests: initialQuests,
-        adventure: initialAdventure,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      await setDoc(doc(db, 'users', user.uid), createPayload);
     } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, userPath);
+      if (isRetryableRepairError(error)) {
+        const refreshed = await resolveAuthEmailAndClaims(user, true);
+        if (refreshed.email) {
+          email = refreshed.email;
+        }
+        const compatAdventure = {
+          stars: initialAdventure.stars,
+          highestWorld: initialAdventure.highestWorld,
+        };
+        const compatPayload: Record<string, unknown> = {
+          ...createPayload,
+          email,
+          displayName: sanitizeDisplayName(
+            forcedDisplayName || user.displayName || email.split('@')[0] || 'Jugador',
+          ),
+          adventure: compatAdventure,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        };
+        try {
+          await setDoc(doc(db, 'users', user.uid), compatPayload);
+        } catch (retryError) {
+          const diag = buildCreateDiagnostic(
+            'setDoc_create_retry',
+            retryError,
+            compatPayload,
+            refreshed.tokenEmail,
+            refreshed.tokenEmailVerified,
+          );
+          console.error('Firestore user create retry diagnostic:', JSON.stringify(diag));
+          handleFirestoreError(retryError, OperationType.CREATE, userPath, diag);
+        }
+      } else {
+        const diag = buildCreateDiagnostic(
+          'setDoc_create',
+          error,
+          createPayload,
+          claims.tokenEmail,
+          claims.tokenEmailVerified,
+        );
+        console.error('Firestore user create diagnostic:', JSON.stringify(diag));
+        handleFirestoreError(error, OperationType.CREATE, userPath, diag);
+      }
     }
 
     profile = {
       uid: user.uid,
       email,
-      displayName: fallbackName,
+      displayName: effectiveName,
       unlockedSkins,
       selectedSkin,
       unlockedMaps: initialUnlockedMaps,
