@@ -1,0 +1,526 @@
+{
+  "entities": {
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public leaderboard record for a player without any PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the player.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Public arcade display name.",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "skinId": {
+          "type": "string",
+          "description": "Selected retro bird palette ID.",
+          "enum": ["classic", "crimson", "emerald", "sapphire", "gold", "santa", "reindeer", "snowman", "phoenix", "celestial", "cup", "mug", "chalice", "dice"]
+        },
+        "bestScore": {
+          "type": "integer",
+          "description": "Highest verified run score."
+        },
+        "bestCoins": {
+          "type": "integer",
+          "description": "Most coins collected in a single run."
+        },
+        "totalCoins": {
+          "type": "integer",
+          "description": "Lifetime coins collected."
+        },
+        "medal": {
+          "type": "string",
+          "description": "Highest medal earned.",
+          "enum": ["none", "bronze", "silver", "gold", "platinum"]
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Must be true to appear on the public leaderboard."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "skinId",
+        "bestScore",
+        "bestCoins",
+        "totalCoins",
+        "medal",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private player profile including email, coins, unlocked palettes, unlocked maps, and preferences.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Private verified account email.",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Player display name.",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "unlockedSkins": {
+          "type": "array",
+          "description": "Unlocked retro bird palette IDs (max 14)."
+        },
+        "selectedSkin": {
+          "type": "string",
+          "description": "Currently active bird palette.",
+          "enum": ["classic", "crimson", "emerald", "sapphire", "gold", "santa", "reindeer", "snowman", "phoenix", "celestial", "cup", "mug", "chalice", "dice"]
+        },
+        "unlockedMaps": {
+          "type": "array",
+          "description": "Optional list of unlocked map IDs (max 10)."
+        },
+        "selectedMap": {
+          "type": "string",
+          "description": "Optional currently active map ID.",
+          "enum": ["default", "city", "forest", "desert", "snow", "volcano", "ocean", "factory", "sky", "castle"]
+        },
+        "totalCoins": {
+          "type": "integer",
+          "description": "Total coins accumulated across runs."
+        },
+        "bestScore": {
+          "type": "integer",
+          "description": "Personal best score."
+        },
+        "gamesPlayed": {
+          "type": "integer",
+          "description": "Total games completed."
+        },
+        "soundMuted": {
+          "type": "boolean",
+          "description": "Audio mute preference."
+        },
+        "dailyQuests": {
+          "type": "object",
+          "description": "Compact daily quests progress, 7-day streak, and reward claim state.",
+          "properties": {
+            "dateKey": {
+              "type": "string",
+              "minLength": 10,
+              "maxLength": 10,
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+            },
+            "streak": {
+              "type": "integer"
+            },
+            "bestStreak": {
+              "type": "integer"
+            },
+            "lastCompletedDate": {
+              "type": "string",
+              "maxLength": 10
+            },
+            "totalCompleted": {
+              "type": "integer"
+            },
+            "questIds": {
+              "type": "array",
+              "description": "Exactly 3 unique daily quest IDs."
+            },
+            "progress": {
+              "type": "object",
+              "description": "Current progress count per active quest ID."
+            },
+            "claimedIds": {
+              "type": "array",
+              "description": "Quest IDs claimed today (max 3)."
+            },
+            "bonusClaimed": {
+              "type": "boolean"
+            }
+          }
+        },
+        "adventure": {
+          "type": "object",
+          "description": "Compact 10-world x 5-level adventure mode progress plus optional stage-6 bosses and Boss Rush record.",
+          "properties": {
+            "stars": {
+              "type": "string",
+              "minLength": 50,
+              "maxLength": 50,
+              "pattern": "^[0-3]+$",
+              "description": "50-character digit string (0-3 stars per level for stages 1-5)."
+            },
+            "highestWorld": {
+              "type": "integer",
+              "description": "Highest unlocked world index (1 to 10)."
+            },
+            "bossStars": {
+              "type": "string",
+              "minLength": 10,
+              "maxLength": 10,
+              "pattern": "^[0-3]+$",
+              "description": "Optional 10-character digit string (0-3 stars per world stage-6 boss)."
+            },
+            "bossRushBest": {
+              "type": "integer",
+              "description": "Optional best consecutive bosses defeated in Boss Rush (0 to 10)."
+            }
+          }
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "unlockedSkins",
+        "selectedSkin",
+        "totalCoins",
+        "bestScore",
+        "gamesPlayed",
+        "soundMuted",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LanRoom": {
+      "title": "LanRoom",
+      "description": "Cloud-synced multiplayer room fallback when WebSocket and HTTP LAN polling are unavailable.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]+$",
+          "description": "Six-character room join code."
+        },
+        "hostId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the room host."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["lobby", "playing"],
+          "description": "Current room phase."
+        },
+        "seed": {
+          "type": "integer",
+          "description": "Shared deterministic pipe seed."
+        },
+        "mapId": {
+          "type": "string",
+          "enum": ["default", "city", "forest", "desert", "snow", "volcano", "ocean", "factory", "sky", "castle"],
+          "description": "Map selected by the room host."
+        },
+        "maxPlayers": {
+          "type": "integer",
+          "description": "Maximum allowed players in the room (8)."
+        },
+        "gameMode": {
+          "type": "string",
+          "enum": ["classic", "battle", "race"],
+          "description": "Optional room game mode."
+        },
+        "raceLevelIndex": {
+          "type": "integer",
+          "description": "Optional adventure level index selected for race mode (0 to 49)."
+        },
+        "raceRandom": {
+          "type": "boolean",
+          "description": "Optional flag indicating random unlocked adventure track for race mode."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "code",
+        "hostId",
+        "status",
+        "seed",
+        "mapId",
+        "maxPlayers",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LanPlayer": {
+      "title": "LanPlayer",
+      "description": "Realtime player snapshot inside a cloud-synced room without PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of this player."
+        },
+        "roomCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]+$",
+          "description": "Parent room code."
+        },
+        "alias": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "description": "Short arcade alias."
+        },
+        "skinId": {
+          "type": "string",
+          "enum": ["classic", "crimson", "emerald", "sapphire", "gold", "santa", "reindeer", "snowman", "phoenix", "celestial", "cup", "mug", "chalice", "dice"],
+          "description": "Selected bird skin."
+        },
+        "color": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Hex ring color."
+        },
+        "isHost": {
+          "type": "boolean",
+          "description": "Whether this player is the room host."
+        },
+        "y": {
+          "type": "number",
+          "description": "Vertical bird position."
+        },
+        "vy": {
+          "type": "number",
+          "description": "Vertical bird velocity."
+        },
+        "angle": {
+          "type": "number",
+          "description": "Bird pitch angle."
+        },
+        "score": {
+          "type": "integer",
+          "description": "Current match score."
+        },
+        "alive": {
+          "type": "boolean",
+          "description": "Whether the player is still flying."
+        },
+        "activePowerUp": {
+          "type": "string",
+          "enum": ["shield", "snowball", "magnet", "slowmo", "laser", "turbo", null],
+          "description": "Currently active power-up or null."
+        },
+        "raceProgress": {
+          "type": "number",
+          "description": "Optional cumulative race distance across laps."
+        },
+        "raceLap": {
+          "type": "integer",
+          "description": "Optional current race lap (1 to 3)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update."
+        }
+      },
+      "required": [
+        "uid",
+        "roomCode",
+        "alias",
+        "skinId",
+        "color",
+        "isHost",
+        "y",
+        "vy",
+        "angle",
+        "score",
+        "alive",
+        "activePowerUp",
+        "updatedAt"
+      ]
+    },
+    "LanEvent": {
+      "title": "LanEvent",
+      "description": "Immutable steal event inside a cloud-synced room.",
+      "type": "object",
+      "properties": {
+        "roomCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]+$",
+          "description": "Parent room code."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["steal_confirmed"],
+          "description": "Event type."
+        },
+        "thiefId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the player initiating the steal."
+        },
+        "thiefAlias": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "description": "Display alias of the thief."
+        },
+        "targetId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the rival targeted."
+        },
+        "targetAlias": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "description": "Display alias of the rival."
+        },
+        "powerType": {
+          "type": "string",
+          "enum": ["shield", "snowball", "magnet", "slowmo", "laser", "turbo"],
+          "description": "Power-up stolen."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": [
+        "roomCode",
+        "type",
+        "thiefId",
+        "thiefAlias",
+        "targetId",
+        "targetAlias",
+        "powerType",
+        "createdAt"
+      ]
+    },
+    "LanSignal": {
+      "title": "LanSignal",
+      "description": "Ephemeral WebRTC P2P signaling message (offer, answer, or ICE candidate) inside a room without PII.",
+      "type": "object",
+      "properties": {
+        "roomCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]+$",
+          "description": "Parent room code."
+        },
+        "fromId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the sender peer."
+        },
+        "toId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the recipient peer."
+        },
+        "signalType": {
+          "type": "string",
+          "enum": ["offer", "answer", "ice"],
+          "description": "WebRTC signaling payload type."
+        },
+        "payload": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 8192,
+          "description": "Serialized SDP or ICE candidate JSON."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": [
+        "roomCode",
+        "fromId",
+        "toId",
+        "signalType",
+        "payload",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public leaderboard entries keyed by user UID. Contains zero PII."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private per-user profile documents strictly isolated to the owner."
+    },
+    "/lanRooms/{roomCode}": {
+      "schema": { "$ref": "#/entities/LanRoom" },
+      "description": "Cloud-synced multiplayer room metadata keyed by 6-character room code."
+    },
+    "/lanRooms/{roomCode}/players/{playerId}": {
+      "schema": { "$ref": "#/entities/LanPlayer" },
+      "description": "Live room participant states without PII."
+    },
+    "/lanRooms/{roomCode}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/LanEvent" },
+      "description": "Append-only power-up steal events for cloud-synced rooms."
+    },
+    "/lanRooms/{roomCode}/signals/{signalId}": {
+      "schema": { "$ref": "#/entities/LanSignal" },
+      "description": "Ephemeral WebRTC P2P signaling messages (offer, answer, ice) scoped to verified peers."
+    }
+  }
+}

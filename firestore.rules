@@ -1,0 +1,591 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared hardened primitives ----
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.size() == 6 && code.matches('^[A-Z0-9]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidSkin(skin) {
+      return skin is string && skin in ['classic', 'crimson', 'emerald', 'sapphire', 'gold', 'santa', 'reindeer', 'snowman', 'phoenix', 'celestial', 'cup', 'mug', 'chalice', 'dice'];
+    }
+
+    function isValidMap(mapId) {
+      return mapId is string && mapId in ['default', 'city', 'forest', 'desert', 'snow', 'volcano', 'ocean', 'factory', 'sky', 'castle'];
+    }
+
+    function isValidPowerOrNull(power) {
+      return power == null || (power is string && power in ['shield', 'snowball', 'magnet', 'slowmo', 'laser', 'turbo']);
+    }
+
+    function isValidPower(power) {
+      return power is string && power in ['shield', 'snowball', 'magnet', 'slowmo', 'laser', 'turbo'];
+    }
+
+    function isValidHexColor(color) {
+      return color is string && color.size() == 7 && color.matches('^#[0-9a-fA-F]{6}$');
+    }
+
+    function isValidMedal(medal) {
+      return medal is string && medal in ['none', 'bronze', 'silver', 'gold', 'platinum'];
+    }
+
+    function isValidDisplayName(name) {
+      return name is string && name.size() >= 1 && name.size() <= 24;
+    }
+
+    function isValidAlias(alias) {
+      return alias is string && alias.size() >= 1 && alias.size() <= 16;
+    }
+
+    // ---- Leaderboard Validation Blueprint (no PII allowed) ----
+    function isValidLeaderboardEntry(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'skinId',
+          'bestScore',
+          'bestCoins',
+          'totalCoins',
+          'medal',
+          'isPublic',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'skinId',
+          'bestScore',
+          'bestCoins',
+          'totalCoins',
+          'medal',
+          'isPublic',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.uid is string &&
+        data.uid == userId &&
+        data.uid == request.auth.uid &&
+        isValidDisplayName(data.displayName) &&
+        isValidSkin(data.skinId) &&
+        data.bestScore is int && data.bestScore >= 0 && data.bestScore <= 99999 &&
+        data.bestCoins is int && data.bestCoins >= 0 && data.bestCoins <= 999999 &&
+        data.totalCoins is int && data.totalCoins >= 0 && data.totalCoins <= 999999 &&
+        isValidMedal(data.medal) &&
+        data.isPublic is bool && data.isPublic == true &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidQuestId(qId) {
+      return qId is string && qId in [
+        'q_games_3',
+        'q_pipes_10',
+        'q_coins_10',
+        'q_score_8',
+        'q_pipes_30',
+        'q_coins_25',
+        'q_powerups_3',
+        'q_score_18',
+        'q_score_30',
+        'q_streak_5',
+        'q_shields_2',
+        'q_coins_50'
+      ];
+    }
+
+    function isValidDateKey(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidDailyQuests(dq) {
+      return dq is map &&
+        dq.keys().hasAll([
+          'dateKey',
+          'streak',
+          'bestStreak',
+          'lastCompletedDate',
+          'totalCompleted',
+          'questIds',
+          'progress',
+          'claimedIds',
+          'bonusClaimed'
+        ]) &&
+        dq.keys().hasOnly([
+          'dateKey',
+          'streak',
+          'bestStreak',
+          'lastCompletedDate',
+          'totalCompleted',
+          'questIds',
+          'progress',
+          'claimedIds',
+          'bonusClaimed'
+        ]) &&
+        isValidDateKey(dq.dateKey) &&
+        dq.streak is int && dq.streak >= 0 && dq.streak <= 9999 &&
+        dq.bestStreak is int && dq.bestStreak >= 0 && dq.bestStreak <= 9999 &&
+        (dq.lastCompletedDate == '' || isValidDateKey(dq.lastCompletedDate)) &&
+        dq.totalCompleted is int && dq.totalCompleted >= 0 && dq.totalCompleted <= 999999 &&
+        dq.questIds is list &&
+        dq.questIds.size() == 3 &&
+        isValidQuestId(dq.questIds[0]) &&
+        isValidQuestId(dq.questIds[1]) &&
+        isValidQuestId(dq.questIds[2]) &&
+        dq.questIds[0] != dq.questIds[1] &&
+        dq.questIds[0] != dq.questIds[2] &&
+        dq.questIds[1] != dq.questIds[2] &&
+        dq.progress is map &&
+        dq.progress.size() <= 3 &&
+        dq.progress.keys().hasOnly(dq.questIds) &&
+        (!(dq.questIds[0] in dq.progress) || (dq.progress[dq.questIds[0]] is int && dq.progress[dq.questIds[0]] >= 0 && dq.progress[dq.questIds[0]] <= 9999)) &&
+        (!(dq.questIds[1] in dq.progress) || (dq.progress[dq.questIds[1]] is int && dq.progress[dq.questIds[1]] >= 0 && dq.progress[dq.questIds[1]] <= 9999)) &&
+        (!(dq.questIds[2] in dq.progress) || (dq.progress[dq.questIds[2]] is int && dq.progress[dq.questIds[2]] >= 0 && dq.progress[dq.questIds[2]] <= 9999)) &&
+        dq.claimedIds is list &&
+        dq.claimedIds.size() <= 3 &&
+        dq.claimedIds.hasOnly(dq.questIds) &&
+        dq.bonusClaimed is bool;
+    }
+
+    function isValidAdventure(adv) {
+      return adv is map &&
+        adv.keys().hasAll(['stars', 'highestWorld']) &&
+        adv.keys().hasOnly(['stars', 'highestWorld', 'bossStars', 'bossRushBest']) &&
+        adv.stars is string &&
+        adv.stars.size() == 50 &&
+        adv.stars.matches('^[0-3]+$') &&
+        adv.highestWorld is int &&
+        adv.highestWorld >= 1 &&
+        adv.highestWorld <= 10 &&
+        (!('bossStars' in adv) || (
+          adv.bossStars is string &&
+          adv.bossStars.size() == 10 &&
+          adv.bossStars.matches('^[0-3]+$')
+        )) &&
+        (!('bossRushBest' in adv) || (
+          adv.bossRushBest is int &&
+          adv.bossRushBest >= 0 &&
+          adv.bossRushBest <= 10
+        ));
+    }
+
+    // ---- Private User Profile Validation Blueprint ----
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'displayName',
+          'unlockedSkins',
+          'selectedSkin',
+          'totalCoins',
+          'bestScore',
+          'gamesPlayed',
+          'soundMuted',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'unlockedSkins',
+          'selectedSkin',
+          'unlockedMaps',
+          'selectedMap',
+          'totalCoins',
+          'bestScore',
+          'gamesPlayed',
+          'soundMuted',
+          'dailyQuests',
+          'adventure',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.uid is string &&
+        data.uid == userId &&
+        data.uid == request.auth.uid &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        (
+          !(request.auth.token.get('email', null) is string) ||
+          data.email.lower() == request.auth.token.email.lower()
+        ) &&
+        isValidDisplayName(data.displayName) &&
+        data.unlockedSkins is list &&
+        data.unlockedSkins.size() >= 1 &&
+        data.unlockedSkins.size() <= 14 &&
+        data.unlockedSkins[0] is string &&
+        data.unlockedSkins.hasOnly(['classic', 'crimson', 'emerald', 'sapphire', 'gold', 'santa', 'reindeer', 'snowman', 'phoenix', 'celestial', 'cup', 'mug', 'chalice', 'dice']) &&
+        isValidSkin(data.selectedSkin) &&
+        data.selectedSkin in data.unlockedSkins &&
+        (!('unlockedMaps' in data) || (
+          data.unlockedMaps is list &&
+          data.unlockedMaps.size() >= 1 &&
+          data.unlockedMaps.size() <= 10 &&
+          data.unlockedMaps[0] is string &&
+          data.unlockedMaps.hasOnly(['default', 'city', 'forest', 'desert', 'snow', 'volcano', 'ocean', 'factory', 'sky', 'castle'])
+        )) &&
+        (!('selectedMap' in data) || (
+          isValidMap(data.selectedMap) &&
+          (!('unlockedMaps' in data) || data.selectedMap in data.unlockedMaps)
+        )) &&
+        (!('dailyQuests' in data) || isValidDailyQuests(data.dailyQuests)) &&
+        (!('adventure' in data) || isValidAdventure(data.adventure)) &&
+        data.totalCoins is int && data.totalCoins >= 0 && data.totalCoins <= 999999 &&
+        data.bestScore is int && data.bestScore >= 0 && data.bestScore <= 99999 &&
+        data.gamesPlayed is int && data.gamesPlayed >= 0 && data.gamesPlayed <= 9999999 &&
+        data.soundMuted is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // ---- Cloud LAN Room Validation Blueprints (no PII allowed) ----
+    function isValidLanRoom(data, roomCode) {
+      return data.keys().hasAll([
+          'code',
+          'hostId',
+          'status',
+          'seed',
+          'mapId',
+          'maxPlayers',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'code',
+          'hostId',
+          'status',
+          'seed',
+          'mapId',
+          'maxPlayers',
+          'gameMode',
+          'raceLevelIndex',
+          'raceRandom',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.code is string && data.code == roomCode &&
+        isValidId(data.hostId) &&
+        data.status is string && data.status in ['lobby', 'playing'] &&
+        data.seed is int && data.seed >= 1 && data.seed <= 2147483647 &&
+        isValidMap(data.mapId) &&
+        data.maxPlayers is int && data.maxPlayers == 8 &&
+        (!('gameMode' in data) || (data.gameMode is string && data.gameMode in ['classic', 'battle', 'race'])) &&
+        (!('raceLevelIndex' in data) || (data.raceLevelIndex is int && data.raceLevelIndex >= 0 && data.raceLevelIndex <= 49)) &&
+        (!('raceRandom' in data) || data.raceRandom is bool) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLanPlayer(data, roomCode, playerId) {
+      return data.keys().hasAll([
+          'uid',
+          'roomCode',
+          'alias',
+          'skinId',
+          'color',
+          'isHost',
+          'y',
+          'vy',
+          'angle',
+          'score',
+          'alive',
+          'activePowerUp',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'roomCode',
+          'alias',
+          'skinId',
+          'color',
+          'isHost',
+          'y',
+          'vy',
+          'angle',
+          'score',
+          'alive',
+          'activePowerUp',
+          'raceProgress',
+          'raceLap',
+          'updatedAt'
+        ]) &&
+        data.uid is string && data.uid == playerId && data.uid == request.auth.uid &&
+        data.roomCode is string && data.roomCode == roomCode &&
+        isValidAlias(data.alias) &&
+        isValidSkin(data.skinId) &&
+        isValidHexColor(data.color) &&
+        data.isHost is bool &&
+        data.y is number && data.y >= -40 && data.y <= 600 &&
+        data.vy is number && data.vy >= -900 && data.vy <= 900 &&
+        data.angle is number && data.angle >= -2.5 && data.angle <= 2.5 &&
+        data.score is int && data.score >= 0 && data.score <= 99999 &&
+        data.alive is bool &&
+        isValidPowerOrNull(data.activePowerUp) &&
+        (!('raceProgress' in data) || (data.raceProgress is number && data.raceProgress >= 0 && data.raceProgress <= 500000)) &&
+        (!('raceLap' in data) || (data.raceLap is int && data.raceLap >= 1 && data.raceLap <= 4)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLanEvent(data, roomCode) {
+      return data.keys().hasAll([
+          'roomCode',
+          'type',
+          'thiefId',
+          'thiefAlias',
+          'targetId',
+          'targetAlias',
+          'powerType',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'roomCode',
+          'type',
+          'thiefId',
+          'thiefAlias',
+          'targetId',
+          'targetAlias',
+          'powerType',
+          'createdAt'
+        ]) &&
+        data.roomCode is string && data.roomCode == roomCode &&
+        data.type is string && data.type == 'steal_confirmed' &&
+        isValidId(data.thiefId) && data.thiefId == request.auth.uid &&
+        isValidAlias(data.thiefAlias) &&
+        isValidId(data.targetId) && data.targetId != data.thiefId &&
+        isValidAlias(data.targetAlias) &&
+        isValidPower(data.powerType) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidLanSignal(data, roomCode) {
+      return data.keys().hasAll([
+          'roomCode',
+          'fromId',
+          'toId',
+          'signalType',
+          'payload',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'roomCode',
+          'fromId',
+          'toId',
+          'signalType',
+          'payload',
+          'createdAt'
+        ]) &&
+        data.roomCode is string && data.roomCode == roomCode &&
+        isValidId(data.fromId) && data.fromId == request.auth.uid &&
+        isValidId(data.toId) && data.toId != data.fromId &&
+        data.signalType is string && data.signalType in ['offer', 'answer', 'ice'] &&
+        data.payload is string && data.payload.size() >= 2 && data.payload.size() <= 8192 &&
+        data.createdAt is timestamp;
+    }
+
+    // ---- /leaderboard/{userId}: Public non-PII global ranking ----
+    match /leaderboard/{userId} {
+      allow get: if isValidId(userId) && (
+        (resource == null && isOwner(userId)) ||
+        (resource != null && (resource.data.isPublic == true || isOwner(userId)))
+      );
+
+      allow list: if resource.data.isPublic == true && request.query.limit <= 25;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidLeaderboardEntry(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidLeaderboardEntry(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().bestScore >= existing().bestScore &&
+        incoming().bestCoins >= existing().bestCoins &&
+        incoming().totalCoins >= existing().totalCoins &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'bestScore', 'bestCoins', 'totalCoins', 'medal', 'skinId', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'skinId', 'updatedAt'
+          ])
+        );
+
+      allow delete: if false;
+    }
+
+    // ---- /users/{userId}: Strictly private player profile (PII isolated) ----
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // ---- /lanRooms/{roomCode}: Cloud fallback rooms (verified users only, no PII) ----
+    match /lanRooms/{roomCode} {
+      allow get: if isVerifiedUser() && isValidRoomCode(roomCode);
+      allow list: if false;
+
+      allow create: if isVerifiedUser() &&
+        isValidRoomCode(roomCode) &&
+        isValidLanRoom(incoming(), roomCode) &&
+        incoming().hostId == request.auth.uid &&
+        incoming().status == 'lobby' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidRoomCode(roomCode) &&
+        isValidLanRoom(incoming(), roomCode) &&
+        incoming().code == existing().code &&
+        incoming().hostId == existing().hostId &&
+        incoming().maxPlayers == existing().maxPlayers &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            existing().hostId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'seed', 'mapId', 'gameMode', 'raceLevelIndex', 'raceRandom', 'updatedAt'])
+          ) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt'])
+        );
+
+      allow delete: if isVerifiedUser() &&
+        isValidRoomCode(roomCode) &&
+        existing().hostId == request.auth.uid;
+
+      match /players/{playerId} {
+        allow get: if isVerifiedUser() &&
+          isValidRoomCode(roomCode) &&
+          isValidId(playerId) &&
+          exists(/databases/$(database)/documents/lanRooms/$(roomCode));
+
+        allow list: if isVerifiedUser() &&
+          request.query.limit <= 25 &&
+          resource.data.roomCode == roomCode;
+
+        allow create: if isVerifiedUser() &&
+          isValidRoomCode(roomCode) &&
+          isValidId(playerId) &&
+          playerId == request.auth.uid &&
+          isValidLanPlayer(incoming(), roomCode, playerId) &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/lanRooms/$(roomCode)) &&
+          incoming().isHost == (get(/databases/$(database)/documents/lanRooms/$(roomCode)).data.hostId == request.auth.uid);
+
+        allow update: if isVerifiedUser() &&
+          isValidRoomCode(roomCode) &&
+          isValidId(playerId) &&
+          playerId == request.auth.uid &&
+          isValidLanPlayer(incoming(), roomCode, playerId) &&
+          incoming().uid == existing().uid &&
+          incoming().roomCode == existing().roomCode &&
+          incoming().isHost == existing().isHost &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'alias', 'skinId', 'color', 'y', 'vy', 'angle', 'score', 'alive', 'activePowerUp', 'raceProgress', 'raceLap', 'updatedAt'
+          ]) &&
+          exists(/databases/$(database)/documents/lanRooms/$(roomCode));
+
+        allow delete: if isVerifiedUser() &&
+          isValidRoomCode(roomCode) &&
+          isValidId(playerId) &&
+          playerId == request.auth.uid;
+      }
+
+      match /events/{eventId} {
+        allow get: if false;
+
+        allow list: if isVerifiedUser() &&
+          request.query.limit <= 25 &&
+          resource.data.roomCode == roomCode;
+
+        allow create: if isVerifiedUser() &&
+          isValidRoomCode(roomCode) &&
+          isValidId(eventId) &&
+          isValidLanEvent(incoming(), roomCode) &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/lanRooms/$(roomCode)) &&
+          exists(/databases/$(database)/documents/lanRooms/$(roomCode)/players/$(request.auth.uid)) &&
+          exists(/databases/$(database)/documents/lanRooms/$(roomCode)/players/$(incoming().targetId));
+
+        allow update, delete: if false;
+      }
+
+      match /signals/{signalId} {
+        allow get: if false;
+
+        allow list: if isVerifiedUser() &&
+          request.query.limit <= 30 &&
+          resource.data.roomCode == roomCode &&
+          (resource.data.toId == request.auth.uid || resource.data.fromId == request.auth.uid);
+
+        allow create: if isVerifiedUser() &&
+          isValidRoomCode(roomCode) &&
+          isValidId(signalId) &&
+          isValidLanSignal(incoming(), roomCode) &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/lanRooms/$(roomCode)) &&
+          exists(/databases/$(database)/documents/lanRooms/$(roomCode)/players/$(request.auth.uid));
+
+        allow update: if false;
+
+        allow delete: if isVerifiedUser() &&
+          isValidRoomCode(roomCode) &&
+          isValidId(signalId) &&
+          (existing().toId == request.auth.uid || existing().fromId == request.auth.uid);
+      }
+    }
+  }
+}

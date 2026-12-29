@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Pixel Wing</string>
+    <string name="default_web_client_id" translatable="false">578105738760-qd8g7dl5ko5u3u45bq0to3t5ql4n2tvq.apps.googleusercontent.com</string>
+</resources>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Cielo retro pixel-art -->
+    <path android:fillColor="#4ec0ca" android:pathData="M0,0h108v62h-108z" />
+    <path android:fillColor="#70d6de" android:pathData="M0,48h108v26h-108z" />
+    <path android:fillColor="#b9eef2" android:pathData="M0,70h108v16h-108z" />
+    <!-- Suelo pixel-art -->
+    <path android:fillColor="#2d1e0f" android:pathData="M0,84h108v3h-108z" />
+    <path android:fillColor="#a3e635" android:pathData="M0,87h108v3h-108z" />
+    <path android:fillColor="#73bf2e" android:pathData="M0,90h108v8h-108z" />
+    <path android:fillColor="#ded895" android:pathData="M0,98h108v10h-108z" />
+    <!-- Nubes pixeladas suaves -->
+    <path android:fillColor="#e6ffffff" android:pathData="M14,24h26v6h-26z M18,20h18v4h-18z" />
+    <path android:fillColor="#e6ffffff" android:pathData="M72,32h24v6h-24z M76,28h16v4h-16z" />
+    <!-- Tubería sutil al fondo -->
+    <path android:fillColor="#1b2e13" android:pathData="M76,58h24v26h-24z" />
+    <path android:fillColor="#5bb333" android:pathData="M78,60h20v24h-20z" />
+    <path android:fillColor="#9ee558" android:pathData="M81,60h5v24h-5z" />
+    <path android:fillColor="#3d7d1f" android:pathData="M92,60h6v24h-6z" />
+</vector>

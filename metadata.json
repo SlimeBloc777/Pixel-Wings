@@ -1,0 +1,6 @@
+{
+  "name": "Pixel Wing",
+  "description": "Versión pixel art retro arcade de Flappy Bird con monedas, power-ups, dificultad progresiva y ranking global en línea.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

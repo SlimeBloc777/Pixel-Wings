@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_navy">#0b1220</color>
+    <color name="surface_slate">#111c2d</color>
+    <color name="border_slate">#263854</color>
+    <color name="accent_amber">#fbbf24</color>
+    <color name="sky_teal">#4ec0ca</color>
+</resources>

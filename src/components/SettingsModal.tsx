@@ -1,0 +1,200 @@
+import { Globe, Monitor, Sparkles, Gauge, Vibrate, X } from 'lucide-react';
+import { LANGUAGE_OPTIONS, type TranslationStrings } from '../game/i18n';
+import type {
+  BackdropMode,
+  FpsCap,
+  GraphicsSettings,
+  LanguageId,
+  ParticlesMode,
+  ResolutionMode,
+} from '../game/types';
+
+interface SettingsModalProps {
+  t: TranslationStrings;
+  language: LanguageId;
+  graphics: GraphicsSettings;
+  showHaptics?: boolean;
+  onChangeLanguage: (lang: LanguageId) => void;
+  onChangeGraphics: (patch: Partial<GraphicsSettings>) => void;
+  onClose: () => void;
+}
+
+const FPS_OPTIONS: FpsCap[] = ['auto', 60, 90, 120, 144];
+
+export function SettingsModal({
+  t,
+  language,
+  graphics,
+  showHaptics = false,
+  onChangeLanguage,
+  onChangeGraphics,
+  onClose,
+}: SettingsModalProps) {
+  const pillClass = (active: boolean) =>
+    `px-2.5 py-2 rounded-lg border text-xs font-medium transition-colors text-center ${
+      active
+        ? 'bg-amber-400/20 border-amber-400 text-amber-200'
+        : 'bg-[#17253b] border-[#263854] text-slate-300 hover:border-slate-400'
+    }`;
+
+  return (
+    <div className="space-y-4 overflow-y-auto pr-0.5">
+      <div className="flex items-center justify-between pb-3 border-b border-[#263854]">
+        <h2 className="text-sm font-semibold text-slate-100">{t.settingsTitle}</h2>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t.closeAria}
+          className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-[#1a2a42] transition-colors"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Language selector */}
+      <div className="space-y-2">
+        <div className="flex items-center gap-1.5 text-xs font-medium text-slate-300">
+          <Globe className="w-3.5 h-3.5 text-sky-300" aria-hidden="true" />
+          <span>{t.languageLabel}</span>
+        </div>
+        <div className="grid grid-cols-4 gap-2">
+          {LANGUAGE_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => onChangeLanguage(opt.id)}
+              title={opt.label}
+              className={pillClass(language === opt.id)}
+            >
+              {opt.short}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Resolution / sharpness */}
+      <div className="space-y-2">
+        <div className="flex items-center gap-1.5 text-xs font-medium text-slate-300">
+          <Monitor className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+          <span>{t.resolutionLabel}</span>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          {(['low', 'medium', 'high'] as ResolutionMode[]).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => onChangeGraphics({ resolution: mode })}
+              className={pillClass(graphics.resolution === mode)}
+            >
+              {mode === 'low' ? t.resLow : mode === 'medium' ? t.resMedium : t.resHigh}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Particles */}
+      <div className="space-y-2">
+        <div className="flex items-center gap-1.5 text-xs font-medium text-slate-300">
+          <Sparkles className="w-3.5 h-3.5 text-purple-300" aria-hidden="true" />
+          <span>{t.particlesLabel}</span>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          {(['off', 'low', 'full'] as ParticlesMode[]).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => onChangeGraphics({ particles: mode })}
+              className={pillClass(graphics.particles === mode)}
+            >
+              {mode === 'off' ? t.partOff : mode === 'low' ? t.partLow : t.partFull}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Background detail */}
+      <div className="space-y-2">
+        <div className="text-xs font-medium text-slate-300">{t.backdropLabel}</div>
+        <div className="grid grid-cols-2 gap-2">
+          {(['low', 'full'] as BackdropMode[]).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => onChangeGraphics({ backdrop: mode })}
+              className={pillClass(graphics.backdrop === mode)}
+            >
+              {mode === 'low' ? t.bgLow : t.bgFull}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Refresh rate / FPS cap */}
+      <div className="space-y-2">
+        <div className="flex items-center gap-1.5 text-xs font-medium text-slate-300">
+          <Gauge className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
+          <span>{t.fpsLabel}</span>
+        </div>
+        <div className="grid grid-cols-5 gap-1.5">
+          {FPS_OPTIONS.map((fps) => (
+            <button
+              key={String(fps)}
+              type="button"
+              onClick={() => onChangeGraphics({ fpsCap: fps })}
+              className={pillClass(graphics.fpsCap === fps)}
+            >
+              {fps === 'auto' ? t.fpsAuto : fps}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Screen shake & flash */}
+      <div className="flex items-center justify-between gap-3 pt-1 border-t border-[#263854]">
+        <span className="text-xs font-medium text-slate-300">{t.shakeLabel}</span>
+        <div className="grid grid-cols-2 gap-1.5 w-32 shrink-0">
+          <button
+            type="button"
+            onClick={() => onChangeGraphics({ screenShake: true })}
+            className={pillClass(graphics.screenShake)}
+          >
+            {t.on}
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeGraphics({ screenShake: false })}
+            className={pillClass(!graphics.screenShake)}
+          >
+            {t.off}
+          </button>
+        </div>
+      </div>
+
+      {/* Haptics (active on Android APK) */}
+      {showHaptics && (
+        <div className="flex items-center justify-between gap-3 pt-1">
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-300">
+            <Vibrate className="w-3.5 h-3.5 text-cyan-300" aria-hidden="true" />
+            {t.hapticsLabel}
+          </span>
+          <div className="grid grid-cols-2 gap-1.5 w-32 shrink-0">
+            <button
+              type="button"
+              onClick={() => onChangeGraphics({ haptics: true })}
+              className={pillClass(graphics.haptics)}
+            >
+              {t.on}
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeGraphics({ haptics: false })}
+              className={pillClass(!graphics.haptics)}
+            >
+              {t.off}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

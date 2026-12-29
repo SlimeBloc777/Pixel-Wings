@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <!-- Sky background -->
+    <path
+        android:fillColor="#0b1220"
+        android:pathData="M0,0h320v180h-320z" />
+    <path
+        android:fillColor="#162947"
+        android:pathData="M0,0h320v128h-320z" />
+    <path
+        android:fillColor="#1f4d78"
+        android:pathData="M0,74h320v54h-320z" />
+    <!-- Subtle retro skyline -->
+    <path
+        android:fillColor="#0f1f36"
+        android:pathData="M18,128v-42h24v42zM48,128v-60h28v60zM84,128v-36h22v36zM218,128v-54h26v54zM252,128v-38h24v38zM282,128v-64h22v64z" />
+    <!-- Pixel pipes -->
+    <path
+        android:fillColor="#22c55e"
+        android:pathData="M24,0h20v46h-20zM20,40h28v10h-28zM278,96h22v36h-22zM274,90h30v10h-30z" />
+    <path
+        android:fillColor="#4ade80"
+        android:pathData="M27,0h5v40h-5zM281,100h5v32h-5z" />
+    <!-- Ground -->
+    <path
+        android:fillColor="#22c55e"
+        android:pathData="M0,128h320v10h-320z" />
+    <path
+        android:fillColor="#854d0e"
+        android:pathData="M0,138h320v42h-320z" />
+    <path
+        android:fillColor="#a16207"
+        android:pathData="M0,138h320v6h-320z" />
+    <!-- Pixel Bird emblem -->
+    <path
+        android:fillColor="#facc15"
+        android:pathData="M134,54h48v8h8v30h-8v8h-48v-8h-8v-30h8z" />
+    <path
+        android:fillColor="#fef08a"
+        android:pathData="M138,58h36v12h-36z" />
+    <!-- Wing -->
+    <path
+        android:fillColor="#ffffff"
+        android:pathData="M126,70h26v14h-26z" />
+    <!-- Eye -->
+    <path
+        android:fillColor="#ffffff"
+        android:pathData="M168,60h14v14h-14z" />
+    <path
+        android:fillColor="#0f172a"
+        android:pathData="M174,64h6v8h-6z" />
+    <!-- Beak -->
+    <path
+        android:fillColor="#f97316"
+        android:pathData="M188,74h18v12h-18z" />
+    <!-- Gold accent stripe -->
+    <path
+        android:fillColor="#facc15"
+        android:pathData="M96,154h128v6h-128z" />
+</vector>
