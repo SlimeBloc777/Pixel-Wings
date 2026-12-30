@@ -75,6 +75,31 @@ function sanitizeGraphics(raw: unknown): GraphicsSettings {
   };
 }
 
+const memoryStorageFallback = new Map<string, string>();
+
+function safeReadStorage(key: string): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return memoryStorageFallback.get(key) ?? null;
+  }
+}
+
+function safeWriteStorage(key: string, value: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(key, value);
+    memoryStorageFallback.delete(key);
+  } catch {
+    memoryStorageFallback.set(key, value);
+  }
+}
+
+function safeNonNegativeInt(val: unknown): number {
+  return typeof val === 'number' && Number.isFinite(val) && val >= 0 ? Math.floor(val) : 0;
+}
+
 export function loadLocalSave(): LocalSaveData {
   if (typeof window === 'undefined') {
     return {
@@ -84,7 +109,7 @@ export function loadLocalSave(): LocalSaveData {
     };
   }
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = safeReadStorage(STORAGE_KEY);
     if (!raw) {
       return {
         ...DEFAULT_SAVE,
@@ -95,7 +120,12 @@ export function loadLocalSave(): LocalSaveData {
         adventure: createDefaultAdventureState(),
       };
     }
-    const parsed = JSON.parse(raw) as Partial<LocalSaveData>;
+    const parsedRaw: unknown = JSON.parse(raw);
+    const parsed = (
+      parsedRaw && typeof parsedRaw === 'object' && !Array.isArray(parsedRaw)
+        ? parsedRaw
+        : {}
+    ) as Partial<LocalSaveData>;
     const unlockedRaw = Array.isArray(parsed.unlockedSkins) ? parsed.unlockedSkins : ['classic'];
     const unlocked = Array.from(
       new Set<BirdSkinId>([
@@ -143,9 +173,9 @@ export function loadLocalSave(): LocalSaveData {
         : 'default';
 
     return {
-      bestScore: typeof parsed.bestScore === 'number' && parsed.bestScore >= 0 ? Math.floor(parsed.bestScore) : 0,
-      totalCoins: typeof parsed.totalCoins === 'number' && parsed.totalCoins >= 0 ? Math.floor(parsed.totalCoins) : 0,
-      gamesPlayed: typeof parsed.gamesPlayed === 'number' && parsed.gamesPlayed >= 0 ? Math.floor(parsed.gamesPlayed) : 0,
+      bestScore: safeNonNegativeInt(parsed.bestScore),
+      totalCoins: safeNonNegativeInt(parsed.totalCoins),
+      gamesPlayed: safeNonNegativeInt(parsed.gamesPlayed),
       selectedSkin: selected,
       unlockedSkins: unlocked,
       selectedMap,
@@ -176,9 +206,8 @@ export function loadLocalSave(): LocalSaveData {
 export function saveLocalSave(data: LocalSaveData): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    safeWriteStorage(STORAGE_KEY, JSON.stringify(data));
   } catch {
-    // Ignore storage quota or privacy-mode errors gracefully
+    // Ignore serialization errors gracefully
   }
 }
-

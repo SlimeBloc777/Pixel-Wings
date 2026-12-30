@@ -20,7 +20,7 @@
         "skinId": {
           "type": "string",
           "description": "Selected retro bird palette ID.",
-          "enum": ["classic", "crimson", "emerald", "sapphire", "gold", "santa", "reindeer", "snowman", "phoenix", "celestial", "cup", "mug", "chalice", "dice"]
+          "enum": ["classic", "crimson", "emerald", "sapphire", "gold", "santa", "reindeer", "snowman", "phoenix", "celestial", "cup", "mug", "chalice", "dice", "monarch", "reactor", "arachnid", "stormer", "bones", "dealer", "jester"]
         },
         "bestScore": {
           "type": "integer",
@@ -92,12 +92,12 @@
         },
         "unlockedSkins": {
           "type": "array",
-          "description": "Unlocked retro bird palette IDs (max 14)."
+          "description": "Unlocked retro bird palette IDs (max 21)."
         },
         "selectedSkin": {
           "type": "string",
           "description": "Currently active bird palette.",
-          "enum": ["classic", "crimson", "emerald", "sapphire", "gold", "santa", "reindeer", "snowman", "phoenix", "celestial", "cup", "mug", "chalice", "dice"]
+          "enum": ["classic", "crimson", "emerald", "sapphire", "gold", "santa", "reindeer", "snowman", "phoenix", "celestial", "cup", "mug", "chalice", "dice", "monarch", "reactor", "arachnid", "stormer", "bones", "dealer", "jester"]
         },
         "unlockedMaps": {
           "type": "array",
@@ -314,7 +314,7 @@
         },
         "skinId": {
           "type": "string",
-          "enum": ["classic", "crimson", "emerald", "sapphire", "gold", "santa", "reindeer", "snowman", "phoenix", "celestial", "cup", "mug", "chalice", "dice"],
+          "enum": ["classic", "crimson", "emerald", "sapphire", "gold", "santa", "reindeer", "snowman", "phoenix", "celestial", "cup", "mug", "chalice", "dice", "monarch", "reactor", "arachnid", "stormer", "bones", "dealer", "jester"],
           "description": "Selected bird skin."
         },
         "color": {

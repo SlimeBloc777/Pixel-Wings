@@ -21,6 +21,9 @@ export function mapAuthError(err: unknown, t: TranslationStrings, fallback?: str
     case 'auth/popup-closed-by-user':
     case 'auth/cancelled-popup-request':
       return t.authErrGoogleCancelled;
+    case 'auth/popup-blocked':
+    case 'auth/operation-not-supported-in-this-environment':
+      return t.authErrPopupBlocked;
     default:
       return fallback || t.authErrGeneric;
   }

@@ -16,7 +16,14 @@ export type BirdSkinId =
   | 'cup'
   | 'mug'
   | 'chalice'
-  | 'dice';
+  | 'dice'
+  | 'monarch'
+  | 'reactor'
+  | 'arachnid'
+  | 'stormer'
+  | 'bones'
+  | 'dealer'
+  | 'jester';
 
 export type MapId =
   | 'default'
@@ -73,8 +80,9 @@ export interface BirdSkin {
   name: string;
   cost: number;
   seasonal?: 'christmas';
-  exclusiveSource?: 'quests' | 'adventure';
+  exclusiveSource?: 'quests' | 'adventure' | 'boss_rush' | 'achievement';
   unlockWorld?: number;
+  unlockAchievement?: AchievementId;
   body: string;
   bodyDark: string;
   bodyLight: string;
@@ -335,7 +343,18 @@ export type AchievementId =
   | 'xmas_double_shield'
   | 'xmas_skin_1'
   | 'xmas_skin_3'
-  | 'xmas_score_25';
+  | 'xmas_score_25'
+  | 'boss_first'
+  | 'bosses_5'
+  | 'bosses_10'
+  | 'boss_rush_run'
+  | 'boss_rush_clear'
+  | 'laser_hits_10'
+  | 'turbo_uses_5'
+  | 'race_played_3'
+  | 'race_win_1'
+  | 'party_games_3'
+  | 'all_achievements';
 
 export interface AchievementStats {
   bestCoinsRun: number;
@@ -350,6 +369,13 @@ export interface AchievementStats {
   lanSteals: number;
   xmasGames: number;
   xmasBestScore: number;
+  bossesDefeated: number;
+  bossRushBest: number;
+  laserHits: number;
+  turboUses: number;
+  raceGames: number;
+  raceWins: number;
+  partyGames: number;
 }
 
 export type LanTransportMode = 'none' | 'ws' | 'http' | 'firestore' | 'p2p' | 'broadcast' | 'android';

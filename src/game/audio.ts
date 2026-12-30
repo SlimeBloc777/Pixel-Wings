@@ -3,6 +3,8 @@ import type { PowerUpType } from './types';
 class ArcadeAudio {
   private ctx: AudioContext | null = null;
   private muted = false;
+  private primed = false;
+  private autoUnlockInstalled = false;
 
   public setMuted(muted: boolean) {
     this.muted = muted;
@@ -12,6 +14,23 @@ class ArcadeAudio {
     return this.muted;
   }
 
+  public installAutoUnlock() {
+    if (this.autoUnlockInstalled || typeof window === 'undefined') return;
+    this.autoUnlockInstalled = true;
+    const onGesture = () => {
+      this.unlock();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        this.unlock();
+      }
+    };
+    window.addEventListener('touchstart', onGesture, { passive: true });
+    window.addEventListener('touchend', onGesture, { passive: true });
+    window.addEventListener('pointerdown', onGesture, { passive: true });
+    document.addEventListener('visibilitychange', onVisibility);
+  }
+
   public unlock() {
     if (typeof window === 'undefined') return;
     if (!this.ctx) {
@@ -19,11 +38,29 @@ class ArcadeAudio {
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AudioCtx) {
-        this.ctx = new AudioCtx();
+        try {
+          this.ctx = new AudioCtx();
+        } catch {
+          return;
+        }
       }
     }
-    if (this.ctx && this.ctx.state === 'suspended') {
+    if (!this.ctx) return;
+    if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted' as AudioContextState) {
       this.ctx.resume().catch(() => {});
+    }
+    // iOS Safari requires a one-time silent buffer play inside a user gesture to unlock oscillators.
+    if (!this.primed) {
+      try {
+        const buffer = this.ctx.createBuffer(1, 1, 22050);
+        const source = this.ctx.createBufferSource();
+        source.buffer = buffer;
+        source.connect(this.ctx.destination);
+        source.start(0);
+        this.primed = true;
+      } catch {
+        // Ignore if context is not yet writable.
+      }
     }
   }
 

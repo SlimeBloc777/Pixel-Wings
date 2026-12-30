@@ -24,11 +24,13 @@ import {
   calculateMedal,
 } from '../game/constants';
 import {
+  createDefaultAdventureState,
   getAdventureUnlockedMaps,
   getAdventureUnlockedSkins,
   mergeAdventureStates,
   sanitizeAdventureState,
 } from '../game/adventure';
+import { getUnlockedAchievementSkins } from '../game/achievements';
 import {
   VALID_QUEST_IDS,
   getUnlockedQuestSkins,
@@ -89,6 +91,12 @@ function formatDiagnosticSuffix(diag: FirestoreDiagnostic | undefined): string {
       .filter(([, ok]) => !ok)
       .map(([k]) => `${k}=false`);
     if (failedFlags.length > 0) parts.push(`checks=${failedFlags.join(',')}`);
+  }
+  if (diag.meta) {
+    const metaParts = Object.entries(diag.meta)
+      .slice(0, 8)
+      .map(([k, v]) => `${k}=${String(v)}`);
+    if (metaParts.length > 0) parts.push(metaParts.join(','));
   }
   return parts.length > 0 ? ` [${parts.join('; ')}]` : '';
 }
@@ -182,7 +190,7 @@ function sanitizeUnlockedSkins(skins: string[] | undefined): BirdSkinId[] {
   const filtered = (skins ?? []).filter((s): s is BirdSkinId =>
     VALID_SKIN_IDS.includes(s as BirdSkinId),
   );
-  return Array.from(new Set<BirdSkinId>(['classic', ...filtered])).slice(0, 14);
+  return Array.from(new Set<BirdSkinId>(['classic', ...filtered])).slice(0, 21);
 }
 
 function sanitizeMap(mapId: string | undefined): MapId {
@@ -417,7 +425,7 @@ function getUserDocValidationIssues(
   if (typeof raw.displayName !== 'string' || raw.displayName.length < 1 || raw.displayName.length > DISPLAY_NAME_MAX_LENGTH) {
     issues.push('displayName');
   }
-  if (!Array.isArray(raw.unlockedSkins) || raw.unlockedSkins.length < 1 || raw.unlockedSkins.length > 14 || typeof raw.unlockedSkins[0] !== 'string' || !raw.unlockedSkins.every((s) => typeof s === 'string' && VALID_SKIN_IDS.includes(s as BirdSkinId))) {
+  if (!Array.isArray(raw.unlockedSkins) || raw.unlockedSkins.length < 1 || raw.unlockedSkins.length > 21 || typeof raw.unlockedSkins[0] !== 'string' || !raw.unlockedSkins.every((s) => typeof s === 'string' && VALID_SKIN_IDS.includes(s as BirdSkinId))) {
     issues.push('unlockedSkins');
   }
   if (typeof raw.selectedSkin !== 'string' || !VALID_SKIN_IDS.includes(raw.selectedSkin as BirdSkinId) || (Array.isArray(raw.unlockedSkins) && !raw.unlockedSkins.includes(raw.selectedSkin))) {
@@ -474,11 +482,149 @@ async function resolveAuthEmailAndClaims(
   };
 }
 
+async function inspectExistingProfileSnapshot(
+  userId: string,
+  candidate: {
+    totalCoins: number;
+    bestScore: number;
+    gamesPlayed: number;
+    unlockedSkins: BirdSkinId[];
+    selectedSkin: BirdSkinId;
+    unlockedMaps: MapId[];
+    selectedMap: MapId;
+    dailyQuests?: DailyQuestState;
+    adventure: AdventureSaveState;
+  },
+  existingRaw: Record<string, unknown> | null,
+): Promise<{
+  summary: string;
+  lbCheck: string;
+}> {
+  // Single non-destructive read check on leaderboard/{uid} (zero write probes).
+  let lbCheck = 'skipped';
+  try {
+    const lbSnap = await getDoc(doc(db, 'leaderboard', userId));
+    lbCheck = lbSnap.exists() ? 'exists' : 'missing';
+  } catch (err) {
+    lbCheck = getFirestoreErrorCode(err) || 'error';
+  }
+
+  const existingSkinsRaw = Array.isArray(existingRaw?.unlockedSkins)
+    ? (existingRaw!.unlockedSkins as unknown[]).map((s) => String(s))
+    : null;
+  const existingMapsRaw = Array.isArray(existingRaw?.unlockedMaps)
+    ? (existingRaw!.unlockedMaps as unknown[]).map((m) => String(m))
+    : null;
+  const existingAdvObj =
+    existingRaw?.adventure && typeof existingRaw.adventure === 'object' && !Array.isArray(existingRaw.adventure)
+      ? (existingRaw.adventure as Record<string, unknown>)
+      : null;
+  const existingDqObj =
+    existingRaw?.dailyQuests && typeof existingRaw.dailyQuests === 'object' && !Array.isArray(existingRaw.dailyQuests)
+      ? (existingRaw.dailyQuests as Record<string, unknown>)
+      : null;
+  const existingDqQuestIds = Array.isArray(existingDqObj?.questIds)
+    ? (existingDqObj!.questIds as unknown[]).map((q) => String(q))
+    : null;
+  const existingDqClaimedIds = Array.isArray(existingDqObj?.claimedIds)
+    ? (existingDqObj!.claimedIds as unknown[]).map((q) => String(q))
+    : null;
+  const existingDqProgressObj =
+    existingDqObj?.progress && typeof existingDqObj.progress === 'object' && !Array.isArray(existingDqObj.progress)
+      ? (existingDqObj.progress as Record<string, unknown>)
+      : null;
+
+  const existingStars = typeof existingAdvObj?.stars === 'string' ? existingAdvObj.stars : null;
+  const existingBossStars = typeof existingAdvObj?.bossStars === 'string' ? existingAdvObj.bossStars : null;
+  const existingAdvNum = (k: string) =>
+    existingAdvObj && k in existingAdvObj ? Number.isInteger(existingAdvObj[k]) : null;
+  const existingDqNum = (k: string) =>
+    existingDqObj && k in existingDqObj ? Number.isInteger(existingDqObj[k]) : null;
+
+  const snapshot = {
+    mode: 'read_only_snapshot',
+    lbCheck,
+    existingKeys: existingRaw ? Object.keys(existingRaw).sort() : null,
+    existingSkinIds: existingSkinsRaw,
+    candidateSkinIds: candidate.unlockedSkins,
+    existingSelectedSkin: existingRaw?.selectedSkin ?? null,
+    candidateSelectedSkin: candidate.selectedSkin,
+    existingMapIds: existingMapsRaw,
+    existingSelectedMap: existingRaw?.selectedMap ?? null,
+    existingAdventure: existingAdvObj
+      ? {
+          keys: Object.keys(existingAdvObj).sort(),
+          starsLen: existingStars ? existingStars.length : null,
+          starsRegexOk: existingStars ? /^[0-3]+$/.test(existingStars) : null,
+          highestWorldInt: existingAdvNum('highestWorld'),
+          bossStarsLen: existingBossStars ? existingBossStars.length : null,
+          bossStarsRegexOk: existingBossStars ? /^[0-3]+$/.test(existingBossStars) : null,
+          bossRushBestInt: existingAdvNum('bossRushBest'),
+        }
+      : null,
+    existingDailyQuests: existingDqObj
+      ? {
+          keys: Object.keys(existingDqObj).sort(),
+          dateKeyOk:
+            typeof existingDqObj.dateKey === 'string' && DATE_KEY_RE.test(existingDqObj.dateKey),
+          lastCompletedDateOk:
+            typeof existingDqObj.lastCompletedDate === 'string' &&
+            (existingDqObj.lastCompletedDate === '' ||
+              DATE_KEY_RE.test(existingDqObj.lastCompletedDate)),
+          streakInt: existingDqNum('streak'),
+          bestStreakInt: existingDqNum('bestStreak'),
+          totalCompletedInt: existingDqNum('totalCompleted'),
+          questIds: existingDqQuestIds,
+          questIdsAllValid: existingDqQuestIds
+            ? existingDqQuestIds.length === 3 &&
+              new Set(existingDqQuestIds).size === 3 &&
+              existingDqQuestIds.every((id) =>
+                VALID_QUEST_IDS.includes(id as typeof VALID_QUEST_IDS[number]),
+              )
+            : false,
+          progressKeys: existingDqProgressObj ? Object.keys(existingDqProgressObj) : null,
+          progressAllInt: existingDqProgressObj
+            ? Object.values(existingDqProgressObj).every((v) => isValidIntInRange(v, 0, 9999))
+            : false,
+          claimedIds: existingDqClaimedIds,
+          bonusClaimedBool: typeof existingDqObj.bonusClaimed === 'boolean',
+          validLocalCheck: isValidDailyQuestsDoc(existingDqObj),
+        }
+      : null,
+    existingTypes: existingRaw
+      ? {
+          totalCoins: typeof existingRaw.totalCoins,
+          totalCoinsInt: Number.isInteger(existingRaw.totalCoins),
+          bestScore: typeof existingRaw.bestScore,
+          bestScoreInt: Number.isInteger(existingRaw.bestScore),
+          gamesPlayed: typeof existingRaw.gamesPlayed,
+          gamesPlayedInt: Number.isInteger(existingRaw.gamesPlayed),
+          soundMuted: typeof existingRaw.soundMuted,
+          createdAtTs: isFirestoreTimestamp(existingRaw.createdAt),
+          updatedAtTs: isFirestoreTimestamp(existingRaw.updatedAt),
+        }
+      : null,
+  };
+  console.warn('Firestore read-only profile snapshot:', JSON.stringify(snapshot));
+
+  const dqValid = existingDqObj ? isValidDailyQuestsDoc(existingDqObj) : null;
+  const advValid = existingAdvObj ? isValidAdventureDoc(existingAdvObj) : null;
+  return {
+    summary: `lb:${lbCheck},existingDqValid:${String(dqValid)},existingAdvValid:${String(advValid)}`,
+    lbCheck,
+  };
+}
+
 export async function syncUserOnSignIn(
   user: User,
   localData: LocalSaveData,
   forcedDisplayName?: string,
-): Promise<{ profile: UserProfile; entry: LeaderboardEntry | null }> {
+): Promise<{
+  profile: UserProfile;
+  entry: LeaderboardEntry | null;
+  syncStatus: 'synced' | 'read_only';
+  syncDiagnostic?: FirestoreDiagnostic;
+}> {
   const userPath = `users/${user.uid}`;
   const lbPath = `leaderboard/${user.uid}`;
   const initialEmail = (
@@ -521,6 +667,8 @@ export async function syncUserOnSignIn(
   }
 
   let profile: UserProfile;
+  let syncStatus: 'synced' | 'read_only' = 'synced';
+  let syncDiagnostic: FirestoreDiagnostic | undefined;
   if (!existingProfile || !existingRaw) {
     const claims = await resolveAuthEmailAndClaims(user, true);
     if (claims.email) {
@@ -673,6 +821,7 @@ export async function syncUserOnSignIn(
       ...localData.unlockedSkins,
       ...getUnlockedQuestSkins(mergedQuests),
       ...getAdventureUnlockedSkins(mergedAdventure),
+      ...getUnlockedAchievementSkins([], mergedAdventure),
     ]);
     const mergedUnlockedMaps = sanitizeUnlockedMaps([
       ...(existingProfile.unlockedMaps ?? ['default']),
@@ -777,33 +926,104 @@ export async function syncUserOnSignIn(
       via: string,
       err: unknown,
       fields: string[],
-    ): FirestoreDiagnostic => ({
-      via,
-      code: getFirestoreErrorCode(err) || undefined,
-      issues: docIssues.slice(0, 12),
-      fields: fields.slice(0, 15),
-      flags: {
-        uidMatch: existingRaw!.uid === user.uid,
-        emailMatch:
-          typeof existingRaw!.email === 'string' &&
-          existingRaw!.email.toLowerCase() === email.toLowerCase(),
-        emailVerified: Boolean(user.emailVerified),
-        hasCreatedAtTs: isFirestoreTimestamp(existingRaw!.createdAt),
-        skinOk: mergedUnlockedSkins.includes(nextSelectedSkin),
-        mapOk: mergedUnlockedMaps.includes(nextSelectedMap),
-        dqOk: isValidDailyQuestsDoc(mergedQuests),
-        advOk: isValidAdventureDoc(mergedAdventure),
-      },
-    });
+      tokenEmail = '',
+      tokenEmailVerified = Boolean(user.emailVerified),
+    ): FirestoreDiagnostic => {
+      const badSkins = mergedUnlockedSkins.filter((s) => !VALID_SKIN_IDS.includes(s));
+      const badMaps = mergedUnlockedMaps.filter((m) => !VALID_MAP_IDS.includes(m));
+      const dqProgressKeys = Object.keys(mergedQuests.progress ?? {});
+      const dqProgressOk =
+        dqProgressKeys.length <= 3 &&
+        dqProgressKeys.every(
+          (k) =>
+            mergedQuests.questIds.includes(k as typeof mergedQuests.questIds[number]) &&
+            isValidIntInRange(
+              mergedQuests.progress[k as keyof typeof mergedQuests.progress],
+              0,
+              9999,
+            ),
+        );
+      const dqClaimedOk =
+        mergedQuests.claimedIds.length <= 3 &&
+        mergedQuests.claimedIds.every((id) => mergedQuests.questIds.includes(id));
+      const effectiveEmail = (tokenEmail || email).toLowerCase();
+      return {
+        via,
+        code: getFirestoreErrorCode(err) || undefined,
+        issues: docIssues.slice(0, 12),
+        fields: fields.slice(0, 15),
+        flags: {
+          uidMatch: existingRaw!.uid === user.uid,
+          emailMatch:
+            typeof existingRaw!.email === 'string' &&
+            existingRaw!.email.toLowerCase() === effectiveEmail,
+          tokenEmailMatch: !tokenEmail || tokenEmail.toLowerCase() === effectiveEmail,
+          emailVerified: Boolean(user.emailVerified),
+          tokenEmailVerified,
+          hasCreatedAtTs: isFirestoreTimestamp(existingRaw!.createdAt),
+          skinsCountOk: mergedUnlockedSkins.length >= 1 && mergedUnlockedSkins.length <= 21,
+          skinsValidOk: badSkins.length === 0,
+          skinOk: mergedUnlockedSkins.includes(nextSelectedSkin),
+          mapsCountOk: mergedUnlockedMaps.length >= 1 && mergedUnlockedMaps.length <= 10,
+          mapsValidOk: badMaps.length === 0,
+          mapOk: mergedUnlockedMaps.includes(nextSelectedMap),
+          nameLenOk:
+            existingProfile!.displayName.length >= 1 &&
+            existingProfile!.displayName.length <= DISPLAY_NAME_MAX_LENGTH,
+          coinsIntOk: isValidIntInRange(nextCoins, 0, MAX_PLAUSIBLE_COINS),
+          bestIntOk: isValidIntInRange(nextBest, 0, MAX_PLAUSIBLE_SCORE),
+          gamesIntOk: isValidIntInRange(nextGames, 0, 9999999),
+          dqOk: isValidDailyQuestsDoc(mergedQuests),
+          dqProgressOk,
+          dqClaimedOk,
+          advOk: isValidAdventureDoc(mergedAdventure),
+        },
+        meta: {
+          skinsLen: mergedUnlockedSkins.length,
+          mapsLen: mergedUnlockedMaps.length,
+          nameLen: existingProfile!.displayName.length,
+          badSkinsCount: badSkins.length,
+          hasExtraKeys: Object.keys(existingRaw!).some((k) => !ALLOWED_USER_PROFILE_KEYS.has(k)),
+          tokenEmailVerified,
+        },
+      };
+    };
 
     if (needsFullMigration) {
+      const refreshed = await resolveAuthEmailAndClaims(user, true);
+      if (refreshed.tokenEmail) {
+        email = refreshed.tokenEmail.slice(0, 254);
+      }
       const migratedDoc = buildMigratedDoc();
       try {
         await setDoc(doc(db, 'users', user.uid), migratedDoc);
       } catch (error) {
-        const diag = buildDiagnostic('setDoc_migration', error, Object.keys(migratedDoc));
-        console.error('Firestore user migration diagnostic:', JSON.stringify(diag));
-        handleFirestoreError(error, OperationType.UPDATE, userPath, diag);
+        const snapInfo = await inspectExistingProfileSnapshot(
+          user.uid,
+          {
+            totalCoins: nextCoins,
+            bestScore: nextBest,
+            gamesPlayed: nextGames,
+            unlockedSkins: mergedUnlockedSkins,
+            selectedSkin: nextSelectedSkin,
+            unlockedMaps: mergedUnlockedMaps,
+            selectedMap: nextSelectedMap,
+            dailyQuests: mergedQuests,
+            adventure: mergedAdventure,
+          },
+          existingRaw,
+        );
+        const diag = buildDiagnostic(
+          'setDoc_migration',
+          error,
+          Object.keys(migratedDoc),
+          refreshed.tokenEmail,
+          refreshed.tokenEmailVerified,
+        );
+        diag.meta = { ...(diag.meta ?? {}), snapshot: snapInfo.summary };
+        console.warn('Firestore user migration read-only fallback:', JSON.stringify(diag));
+        syncStatus = 'read_only';
+        syncDiagnostic = diag;
       }
       profile = {
         ...existingProfile,
@@ -824,18 +1044,46 @@ export async function syncUserOnSignIn(
         await updateDoc(doc(db, 'users', user.uid), updatePayload);
       } catch (error) {
         if (isRetryableRepairError(error)) {
+          const refreshed = await resolveAuthEmailAndClaims(user, true);
+          if (refreshed.tokenEmail) {
+            email = refreshed.tokenEmail.slice(0, 254);
+          }
           const migratedDoc = buildMigratedDoc();
           try {
             await setDoc(doc(db, 'users', user.uid), migratedDoc);
           } catch (retryError) {
-            const diag = buildDiagnostic('setDoc_retry', retryError, Object.keys(updatePayload));
-            console.error('Firestore user repair retry diagnostic:', JSON.stringify(diag));
-            handleFirestoreError(retryError, OperationType.UPDATE, userPath, diag);
+            const snapInfo = await inspectExistingProfileSnapshot(
+              user.uid,
+              {
+                totalCoins: nextCoins,
+                bestScore: nextBest,
+                gamesPlayed: nextGames,
+                unlockedSkins: mergedUnlockedSkins,
+                selectedSkin: nextSelectedSkin,
+                unlockedMaps: mergedUnlockedMaps,
+                selectedMap: nextSelectedMap,
+                dailyQuests: mergedQuests,
+                adventure: mergedAdventure,
+              },
+              existingRaw,
+            );
+            const diag = buildDiagnostic(
+              'setDoc_retry',
+              retryError,
+              Object.keys(updatePayload),
+              refreshed.tokenEmail,
+              refreshed.tokenEmailVerified,
+            );
+            diag.meta = { ...(diag.meta ?? {}), snapshot: snapInfo.summary };
+            console.warn('Firestore user repair read-only fallback:', JSON.stringify(diag));
+            syncStatus = 'read_only';
+            syncDiagnostic = diag;
           }
         } else {
           const diag = buildDiagnostic('updateDoc', error, Object.keys(updatePayload));
-          console.error('Firestore user update diagnostic:', JSON.stringify(diag));
-          handleFirestoreError(error, OperationType.UPDATE, userPath, diag);
+          console.warn('Firestore user update read-only fallback:', JSON.stringify(diag));
+          syncStatus = 'read_only';
+          syncDiagnostic = diag;
         }
       }
       profile = {
@@ -874,10 +1122,10 @@ export async function syncUserOnSignIn(
       };
     }
   } catch (error) {
-    handleFirestoreError(error, OperationType.GET, lbPath);
+    console.warn('Leaderboard read skipped during sign-in:', lbPath, error);
   }
 
-  if (!existingLb && profile.bestScore > 0) {
+  if (syncStatus === 'synced' && !existingLb && profile.bestScore > 0) {
     const newEntry: LeaderboardEntry = {
       uid: user.uid,
       displayName: profile.displayName,
@@ -896,9 +1144,11 @@ export async function syncUserOnSignIn(
       });
       existingLb = newEntry;
     } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, lbPath);
+      console.warn('Leaderboard create skipped (read-only fallback):', lbPath, error);
+      syncStatus = 'read_only';
     }
   } else if (
+    syncStatus === 'synced' &&
     existingLb &&
     (profile.bestScore > existingLb.bestScore || profile.totalCoins > existingLb.totalCoins)
   ) {
@@ -920,11 +1170,225 @@ export async function syncUserOnSignIn(
         skinId: profile.selectedSkin,
       };
     } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, lbPath);
+      console.warn('Leaderboard update skipped (read-only fallback):', lbPath, error);
+      syncStatus = 'read_only';
     }
   }
 
-  return { profile, entry: existingLb };
+  return { profile, entry: existingLb, syncStatus, syncDiagnostic };
+}
+
+async function updateUserProfileWithRepair(
+  user: User,
+  profile: UserProfile,
+  payload: Record<string, unknown>,
+  nextState: UserProfile,
+  contextLabel: string,
+): Promise<UserProfile> {
+  const userPath = `users/${user.uid}`;
+  const userRef = doc(db, 'users', user.uid);
+  try {
+    await updateDoc(userRef, payload);
+    return nextState;
+  } catch (error) {
+    if (!isRetryableRepairError(error)) {
+      const diag: FirestoreDiagnostic = {
+        via: `${contextLabel}_update`,
+        code: getFirestoreErrorCode(error) || undefined,
+        fields: Object.keys(payload).slice(0, 15),
+      };
+      console.error(`Firestore ${contextLabel} diagnostic:`, JSON.stringify(diag));
+      handleFirestoreError(error, OperationType.UPDATE, userPath, diag);
+    }
+
+    // Recovery path: refresh ID token claims, inspect existing document, and write a clean schema-valid profile.
+    const refreshed = await resolveAuthEmailAndClaims(user, true);
+    const email = (
+      refreshed.tokenEmail ||
+      refreshed.email ||
+      profile.email ||
+      `${user.uid}@pixelwing.local`
+    ).slice(0, 254);
+
+    let existingRaw: Record<string, unknown> | null = null;
+    let docIssues: string[] = [];
+    try {
+      const snap = await getDoc(userRef);
+      if (snap.exists()) {
+        existingRaw = snap.data() as Record<string, unknown>;
+        docIssues = getUserDocValidationIssues(existingRaw, user.uid, email);
+      }
+    } catch {
+      // Proceed with best merged state from client profile.
+    }
+
+    const existingAdv = existingRaw?.adventure
+      ? sanitizeAdventureState(existingRaw.adventure)
+      : undefined;
+    const mergedAdventure = mergeAdventureStates(
+      nextState.adventure ?? existingAdv ?? createDefaultAdventureState(),
+      existingAdv,
+    );
+    const existingQuests = existingRaw?.dailyQuests
+      ? sanitizeDailyQuests(existingRaw.dailyQuests)
+      : undefined;
+    const mergedQuests = nextState.dailyQuests
+      ? mergeDailyQuestStates(nextState.dailyQuests, existingQuests)
+      : existingQuests;
+    const existingSkins = Array.isArray(existingRaw?.unlockedSkins)
+      ? (existingRaw.unlockedSkins as string[])
+      : [];
+    const repairedUnlockedSkins = sanitizeUnlockedSkins([
+      ...existingSkins,
+      ...profile.unlockedSkins,
+      ...nextState.unlockedSkins,
+      ...getAdventureUnlockedSkins(mergedAdventure),
+      ...getUnlockedAchievementSkins([], mergedAdventure),
+      ...(mergedQuests ? getUnlockedQuestSkins(mergedQuests) : []),
+    ]);
+    const repairedSelectedSkin = repairedUnlockedSkins.includes(nextState.selectedSkin)
+      ? nextState.selectedSkin
+      : repairedUnlockedSkins.includes(profile.selectedSkin)
+        ? profile.selectedSkin
+        : 'classic';
+    const existingMaps = Array.isArray(existingRaw?.unlockedMaps)
+      ? (existingRaw.unlockedMaps as string[])
+      : [];
+    const repairedUnlockedMaps = sanitizeUnlockedMaps([
+      ...existingMaps,
+      ...(profile.unlockedMaps ?? ['default']),
+      ...(nextState.unlockedMaps ?? ['default']),
+      ...getAdventureUnlockedMaps(mergedAdventure),
+    ]);
+    const repairedSelectedMap = repairedUnlockedMaps.includes(nextState.selectedMap ?? 'default')
+      ? (nextState.selectedMap ?? 'default')
+      : 'default';
+
+    const repairedCoins = clampInt(
+      Math.max(
+        nextState.totalCoins,
+        typeof existingRaw?.totalCoins === 'number' ? existingRaw.totalCoins : 0,
+      ),
+      MAX_PLAUSIBLE_COINS,
+    );
+    const repairedBest = clampInt(
+      Math.max(
+        nextState.bestScore,
+        typeof existingRaw?.bestScore === 'number' ? existingRaw.bestScore : 0,
+      ),
+      MAX_PLAUSIBLE_SCORE,
+    );
+    const repairedGames = clampInt(
+      Math.max(
+        nextState.gamesPlayed,
+        typeof existingRaw?.gamesPlayed === 'number' ? existingRaw.gamesPlayed : 0,
+      ),
+      9999999,
+    );
+    const repairedDisplayName = sanitizeDisplayName(nextState.displayName || profile.displayName);
+    const repairedMuted = Boolean(nextState.soundMuted);
+
+    const buildRepairedDoc = (includeOptionalBossFields: boolean): Record<string, unknown> => {
+      const advDoc: Record<string, unknown> = includeOptionalBossFields
+        ? {
+            stars: mergedAdventure.stars,
+            highestWorld: mergedAdventure.highestWorld,
+            bossStars: mergedAdventure.bossStars ?? '0000000000',
+            bossRushBest: mergedAdventure.bossRushBest ?? 0,
+          }
+        : {
+            stars: mergedAdventure.stars,
+            highestWorld: mergedAdventure.highestWorld,
+          };
+      const docData: Record<string, unknown> = {
+        uid: user.uid,
+        email,
+        displayName: repairedDisplayName,
+        unlockedSkins: repairedUnlockedSkins,
+        selectedSkin: repairedSelectedSkin,
+        unlockedMaps: repairedUnlockedMaps,
+        selectedMap: repairedSelectedMap,
+        totalCoins: repairedCoins,
+        bestScore: repairedBest,
+        gamesPlayed: repairedGames,
+        soundMuted: repairedMuted,
+        adventure: advDoc,
+        createdAt: isFirestoreTimestamp(existingRaw?.createdAt)
+          ? existingRaw!.createdAt
+          : serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (mergedQuests && isValidDailyQuestsDoc(mergedQuests)) {
+        docData.dailyQuests = mergedQuests;
+      }
+      return docData;
+    };
+
+    const repairedDoc = buildRepairedDoc(true);
+    try {
+      await setDoc(userRef, repairedDoc);
+    } catch (repairError) {
+      const snapInfo = await inspectExistingProfileSnapshot(
+        user.uid,
+        {
+          totalCoins: repairedCoins,
+          bestScore: repairedBest,
+          gamesPlayed: repairedGames,
+          unlockedSkins: repairedUnlockedSkins,
+          selectedSkin: repairedSelectedSkin,
+          unlockedMaps: repairedUnlockedMaps,
+          selectedMap: repairedSelectedMap,
+          dailyQuests: mergedQuests,
+          adventure: mergedAdventure,
+        },
+        existingRaw,
+      );
+      const diag: FirestoreDiagnostic = {
+        via: `${contextLabel}_repair_setDoc`,
+        code: getFirestoreErrorCode(repairError) || undefined,
+        issues: docIssues.slice(0, 12),
+        fields: Object.keys(repairedDoc).slice(0, 15),
+        flags: {
+          uidMatch: existingRaw ? existingRaw.uid === user.uid : true,
+          emailMatch: existingRaw
+            ? typeof existingRaw.email === 'string' &&
+              existingRaw.email.toLowerCase() === email.toLowerCase()
+            : true,
+          emailVerified: refreshed.tokenEmailVerified,
+          hasCreatedAtTs: isFirestoreTimestamp(existingRaw?.createdAt),
+          skinOk: repairedUnlockedSkins.includes(repairedSelectedSkin),
+          mapOk: repairedUnlockedMaps.includes(repairedSelectedMap),
+          dqOk: !repairedDoc.dailyQuests || isValidDailyQuestsDoc(repairedDoc.dailyQuests),
+          advOk: isValidAdventureDoc(repairedDoc.adventure),
+          skinsCountOk: repairedUnlockedSkins.length >= 1 && repairedUnlockedSkins.length <= 21,
+        },
+        meta: {
+          skinsLen: repairedUnlockedSkins.length,
+          mapsLen: repairedUnlockedMaps.length,
+          tokenEmailVerified: refreshed.tokenEmailVerified,
+          snapshot: snapInfo.summary,
+        },
+      };
+      console.error(`Firestore ${contextLabel} repair diagnostic:`, JSON.stringify(diag));
+      handleFirestoreError(repairError, OperationType.UPDATE, userPath, diag);
+    }
+
+    return {
+      ...nextState,
+      email,
+      displayName: repairedDisplayName,
+      unlockedSkins: repairedUnlockedSkins,
+      selectedSkin: repairedSelectedSkin,
+      unlockedMaps: repairedUnlockedMaps,
+      selectedMap: repairedSelectedMap,
+      totalCoins: repairedCoins,
+      bestScore: repairedBest,
+      gamesPlayed: repairedGames,
+      soundMuted: repairedMuted,
+      dailyQuests: mergedQuests,
+      adventure: mergedAdventure,
+    };
+  }
 }
 
 export async function recordRunToCloud(
@@ -953,26 +1417,20 @@ export async function recordRunToCloud(
     ? sanitizeUnlockedSkins([...safeBaseSkins, ...options.unlockedSkins])
     : safeBaseSkins;
 
-  const userPath = `users/${user.uid}`;
-  try {
-    const payload: Record<string, unknown> = {
-      bestScore: nextBest,
-      totalCoins: nextTotalCoins,
-      gamesPlayed: nextGames,
-      updatedAt: serverTimestamp(),
-    };
-    if (nextQuests && isValidDailyQuestsDoc(nextQuests)) {
-      payload.dailyQuests = nextQuests;
-    }
-    if (nextUnlocked.length > safeBaseSkins.length) {
-      payload.unlockedSkins = nextUnlocked;
-    }
-    await updateDoc(doc(db, 'users', user.uid), payload);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, userPath);
+  const payload: Record<string, unknown> = {
+    bestScore: nextBest,
+    totalCoins: nextTotalCoins,
+    gamesPlayed: nextGames,
+    updatedAt: serverTimestamp(),
+  };
+  if (nextQuests && isValidDailyQuestsDoc(nextQuests)) {
+    payload.dailyQuests = nextQuests;
+  }
+  if (nextUnlocked.length > safeBaseSkins.length) {
+    payload.unlockedSkins = nextUnlocked;
   }
 
-  const nextProfile: UserProfile = {
+  const candidateProfile: UserProfile = {
     ...profile,
     bestScore: nextBest,
     totalCoins: nextTotalCoins,
@@ -980,6 +1438,13 @@ export async function recordRunToCloud(
     unlockedSkins: nextUnlocked,
     dailyQuests: nextQuests,
   };
+  const nextProfile = await updateUserProfileWithRepair(
+    user,
+    profile,
+    payload,
+    candidateProfile,
+    'recordRun',
+  );
 
   let updatedLeaderboard = false;
   const lbPath = `leaderboard/${user.uid}`;
@@ -1070,42 +1535,19 @@ export async function updatePlayerPreferences(
         : 'default';
   const nextMuted = changes.soundMuted !== undefined ? changes.soundMuted : profile.soundMuted;
 
-  const userPath = `users/${user.uid}`;
-  try {
-    const payload: Record<string, unknown> = {
-      displayName: nextDisplayName,
-      unlockedSkins: nextUnlocked,
-      selectedSkin: nextSkin,
-      soundMuted: nextMuted,
-      updatedAt: serverTimestamp(),
-    };
-    if (changes.unlockedMaps !== undefined || changes.selectedMap !== undefined) {
-      payload.unlockedMaps = nextUnlockedMaps;
-      payload.selectedMap = nextMap;
-    }
-    await updateDoc(doc(db, 'users', user.uid), payload);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, userPath);
+  const payload: Record<string, unknown> = {
+    displayName: nextDisplayName,
+    unlockedSkins: nextUnlocked,
+    selectedSkin: nextSkin,
+    soundMuted: nextMuted,
+    updatedAt: serverTimestamp(),
+  };
+  if (changes.unlockedMaps !== undefined || changes.selectedMap !== undefined) {
+    payload.unlockedMaps = nextUnlockedMaps;
+    payload.selectedMap = nextMap;
   }
 
-  // Mirror display name and skin to public leaderboard if doc exists
-  if (changes.displayName !== undefined || changes.selectedSkin !== undefined) {
-    const lbPath = `leaderboard/${user.uid}`;
-    try {
-      const lbSnap = await getDoc(doc(db, 'leaderboard', user.uid));
-      if (lbSnap.exists()) {
-        await updateDoc(doc(db, 'leaderboard', user.uid), {
-          displayName: nextDisplayName,
-          skinId: nextSkin,
-          updatedAt: serverTimestamp(),
-        });
-      }
-    } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, lbPath);
-    }
-  }
-
-  return {
+  const candidateProfile: UserProfile = {
     ...profile,
     displayName: nextDisplayName,
     unlockedSkins: nextUnlocked,
@@ -1114,6 +1556,32 @@ export async function updatePlayerPreferences(
     selectedMap: nextMap,
     soundMuted: nextMuted,
   };
+  const updatedProfile = await updateUserProfileWithRepair(
+    user,
+    profile,
+    payload,
+    candidateProfile,
+    'updatePrefs',
+  );
+
+  // Mirror display name and skin to public leaderboard if doc exists
+  if (changes.displayName !== undefined || changes.selectedSkin !== undefined) {
+    const lbPath = `leaderboard/${user.uid}`;
+    try {
+      const lbSnap = await getDoc(doc(db, 'leaderboard', user.uid));
+      if (lbSnap.exists()) {
+        await updateDoc(doc(db, 'leaderboard', user.uid), {
+          displayName: updatedProfile.displayName,
+          skinId: updatedProfile.selectedSkin,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, lbPath);
+    }
+  }
+
+  return updatedProfile;
 }
 
 export async function syncQuestClaimToCloud(
@@ -1132,22 +1600,30 @@ export async function syncQuestClaimToCloud(
     ? sanitizeUnlockedSkins([...safeBaseSkins, ...unlockedSkins])
     : safeBaseSkins;
 
-  const userPath = `users/${user.uid}`;
-  try {
-    const payload: Record<string, unknown> = {
-      totalCoins: nextTotalCoins,
-      updatedAt: serverTimestamp(),
-    };
-    if (isValidDailyQuestsDoc(mergedQuests)) {
-      payload.dailyQuests = mergedQuests;
-    }
-    if (nextUnlocked.length > safeBaseSkins.length) {
-      payload.unlockedSkins = nextUnlocked;
-    }
-    await updateDoc(doc(db, 'users', user.uid), payload);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, userPath);
+  const payload: Record<string, unknown> = {
+    totalCoins: nextTotalCoins,
+    updatedAt: serverTimestamp(),
+  };
+  if (isValidDailyQuestsDoc(mergedQuests)) {
+    payload.dailyQuests = mergedQuests;
   }
+  if (nextUnlocked.length > safeBaseSkins.length) {
+    payload.unlockedSkins = nextUnlocked;
+  }
+
+  const candidateProfile: UserProfile = {
+    ...profile,
+    totalCoins: nextTotalCoins,
+    unlockedSkins: nextUnlocked,
+    dailyQuests: mergedQuests,
+  };
+  const updatedProfile = await updateUserProfileWithRepair(
+    user,
+    profile,
+    payload,
+    candidateProfile,
+    'questClaim',
+  );
 
   // Keep leaderboard totalCoins mirrored if doc exists
   if (safeDelta > 0) {
@@ -1157,7 +1633,7 @@ export async function syncQuestClaimToCloud(
       if (lbSnap.exists()) {
         const existing = lbSnap.data();
         const prevTotal = clampInt(Number(existing.totalCoins ?? 0), MAX_PLAUSIBLE_COINS);
-        const finalTotal = Math.max(prevTotal, nextTotalCoins);
+        const finalTotal = Math.max(prevTotal, updatedProfile.totalCoins);
         if (finalTotal > prevTotal) {
           await updateDoc(doc(db, 'leaderboard', user.uid), {
             totalCoins: finalTotal,
@@ -1170,12 +1646,7 @@ export async function syncQuestClaimToCloud(
     }
   }
 
-  return {
-    ...profile,
-    totalCoins: nextTotalCoins,
-    unlockedSkins: nextUnlocked,
-    dailyQuests: mergedQuests,
-  };
+  return updatedProfile;
 }
 
 export async function syncAdventureResultToCloud(
@@ -1199,31 +1670,32 @@ export async function syncAdventureResultToCloud(
     ? sanitizeUnlockedMaps([...safeBaseMaps, ...unlockedMaps])
     : safeBaseMaps;
 
-  const userPath = `users/${user.uid}`;
-  try {
-    const payload: Record<string, unknown> = {
-      totalCoins: nextTotalCoins,
-      updatedAt: serverTimestamp(),
-    };
-    if (isValidAdventureDoc(mergedAdventure)) {
-      payload.adventure = mergedAdventure;
-    }
-    if (nextUnlockedSkins.length > safeBaseSkins.length) {
-      payload.unlockedSkins = nextUnlockedSkins;
-    }
-    if (nextUnlockedMaps.length > (profile.unlockedMaps?.length ?? 0)) {
-      payload.unlockedMaps = nextUnlockedMaps;
-    }
-    await updateDoc(doc(db, 'users', user.uid), payload);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, userPath);
+  const payload: Record<string, unknown> = {
+    totalCoins: nextTotalCoins,
+    updatedAt: serverTimestamp(),
+  };
+  if (isValidAdventureDoc(mergedAdventure)) {
+    payload.adventure = mergedAdventure;
+  }
+  if (nextUnlockedSkins.length > safeBaseSkins.length) {
+    payload.unlockedSkins = nextUnlockedSkins;
+  }
+  if (nextUnlockedMaps.length > (profile.unlockedMaps?.length ?? 0)) {
+    payload.unlockedMaps = nextUnlockedMaps;
   }
 
-  return {
+  const candidateProfile: UserProfile = {
     ...profile,
     totalCoins: nextTotalCoins,
     unlockedSkins: nextUnlockedSkins,
     unlockedMaps: nextUnlockedMaps,
     adventure: mergedAdventure,
   };
+  return updateUserProfileWithRepair(
+    user,
+    profile,
+    payload,
+    candidateProfile,
+    'adventureSync',
+  );
 }

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  AlertTriangle,
   Bot,
   Crown,
   Dices,
@@ -265,15 +264,12 @@ export function LanModal({
               }}
               className={`py-2 px-2 rounded-xl border text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 min-w-0 ${
                 mpChannel === 'online_p2p'
-                  ? 'border-amber-400/70 bg-amber-500/20 text-amber-100'
+                  ? 'border-sky-400/70 bg-sky-500/20 text-sky-100'
                   : 'bg-[#0b1220]/70 border-[#263854] text-slate-300 hover:bg-[#17253b]'
               }`}
             >
               <Globe className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span className="truncate">{t.mpTabOnline}</span>
-              <span className="text-[9px] font-bold uppercase tracking-tight px-1.5 py-0.5 rounded bg-amber-500/25 border border-amber-400/40 text-amber-200 shrink-0">
-                {t.mpMaintenanceBadge}
-              </span>
             </button>
           </div>
 
@@ -293,17 +289,6 @@ export function LanModal({
 
           {mpChannel === 'online_p2p' ? (
             <div className="space-y-3">
-              {/* Maintenance warning banner */}
-              <div className="flex items-start gap-2.5 bg-amber-500/10 border border-amber-400/40 rounded-xl px-3 py-2.5 text-[11px] text-amber-100 leading-snug">
-                <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" aria-hidden="true" />
-                <div>
-                  <div className="font-semibold text-amber-200 mb-0.5">
-                    {t.mpTabOnline} · {t.mpMaintenanceBadge}
-                  </div>
-                  <p className="text-amber-100/90">{t.mpOnlineMaintenanceDesc}</p>
-                </div>
-              </div>
-
               {!isVerifiedSignedIn && (
                 <div className="bg-rose-500/10 border border-rose-400/35 rounded-xl px-3 py-2 text-[11px] text-rose-200 leading-snug">
                   {t.mpOnlineNeedAuth}
@@ -680,10 +665,10 @@ export function LanModal({
           </div>
 
           {mode === 'p2p' && (
-            <div className="flex items-center gap-2 bg-amber-500/10 border border-amber-400/35 rounded-lg px-2.5 py-1.5 text-[11px] text-amber-200">
-              <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
+            <div className="flex items-center gap-2 bg-sky-500/10 border border-sky-400/35 rounded-lg px-2.5 py-1.5 text-[11px] text-sky-200">
+              <Globe className="w-3.5 h-3.5 text-sky-300 shrink-0" aria-hidden="true" />
               <span className="truncate">
-                {t.mpTabOnline} · {t.mpMaintenanceBadge}
+                {t.mpTabOnline}
                 {p2pStatus === 'connected' ? ` — ${t.mpOnlineDirectReady}` : p2pStatus === 'connecting' ? ` — ${t.mpOnlineConnecting}` : ''}
               </span>
             </div>

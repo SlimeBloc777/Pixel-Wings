@@ -388,6 +388,151 @@ function drawDiceDetails(ctx: CanvasRenderingContext2D, ox: number, oy: number, 
   drawVintagePieEye(ctx, ox, oy, p);
 }
 
+function drawMonarchDetails(ctx: CanvasRenderingContext2D, ox: number, oy: number, p: number) {
+  // Deep emerald hooded cowl & iron mask visor
+  ctx.fillStyle = '#052e16';
+  ctx.fillRect(ox + 3 * p, oy - 2 * p, 9 * p, 2 * p);
+  ctx.fillRect(ox + 2 * p, oy + 0 * p, 3 * p, 3 * p);
+  ctx.fillStyle = '#15803d';
+  ctx.fillRect(ox + 4 * p, oy - 1 * p, 7 * p, 2 * p);
+  // Steel faceplate + dark slit
+  ctx.fillStyle = '#64748b';
+  ctx.fillRect(ox + 9 * p, oy + 2 * p, 4 * p, 4 * p);
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(ox + 10 * p, oy + 2 * p, 2 * p, 1 * p);
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(ox + 10 * p, oy + 3 * p, 3 * p, p);
+  // Glowing emerald rune eyes & gold cloak clasp
+  ctx.fillStyle = '#4ade80';
+  ctx.fillRect(ox + 10 * p, oy + 3 * p, p, p);
+  ctx.fillRect(ox + 12 * p, oy + 3 * p, p, p);
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(ox + 5 * p, oy + 8 * p, 2 * p, 2 * p);
+  ctx.fillStyle = '#4ade80';
+  ctx.fillRect(ox + 1 * p, oy + 5 * p, p, p);
+}
+
+function drawReactorDetails(ctx: CanvasRenderingContext2D, ox: number, oy: number, p: number) {
+  // Gold faceplate helmet trim
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(ox + 8 * p, oy + 1 * p, 5 * p, 2 * p);
+  ctx.fillRect(ox + 10 * p, oy + 3 * p, 3 * p, 3 * p);
+  // Glowing cyan slit eye
+  ctx.fillStyle = '#e0f2fe';
+  ctx.fillRect(ox + 10 * p, oy + 3 * p, 2 * p, p);
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillRect(ox + 12 * p, oy + 3 * p, p, p);
+  // Chest arc reactor glow
+  ctx.fillStyle = '#0ea5e9';
+  ctx.fillRect(ox + 6 * p, oy + 7 * p, 3 * p, 2 * p);
+  ctx.fillStyle = '#e0f2fe';
+  ctx.fillRect(ox + 7 * p, oy + 7 * p, p, p);
+  // Thruster tail spark
+  ctx.fillStyle = '#fde047';
+  ctx.fillRect(ox - 1 * p, oy + 6 * p, 2 * p, p);
+}
+
+function drawArachnidDetails(ctx: CanvasRenderingContext2D, ox: number, oy: number, p: number) {
+  // Subtle dark web lines across head
+  ctx.fillStyle = '#4c0519';
+  ctx.fillRect(ox + 5 * p, oy + 1 * p, p, 3 * p);
+  ctx.fillRect(ox + 8 * p, oy + 1 * p, p, 2 * p);
+  ctx.fillRect(ox + 4 * p, oy + 2 * p, 5 * p, p);
+  // Sharp angled white visor lens
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(ox + 9 * p, oy + 2 * p, 5 * p, 4 * p);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(ox + 10 * p, oy + 3 * p, 3 * p, 2 * p);
+  ctx.fillRect(ox + 9 * p, oy + 2 * p, 2 * p, p);
+  // Blue web chest stripe
+  ctx.fillStyle = '#1d4ed8';
+  ctx.fillRect(ox + 4 * p, oy + 8 * p, 5 * p, 2 * p);
+  ctx.fillStyle = '#e11d48';
+  ctx.fillRect(ox + 6 * p, oy + 8 * p, p, p);
+}
+
+function drawStormerDetails(ctx: CanvasRenderingContext2D, ox: number, oy: number, p: number) {
+  // Silver winged helm
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillRect(ox + 4 * p, oy - 1 * p, 8 * p, 2 * p);
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(ox + 3 * p, oy - 3 * p, 2 * p, 3 * p);
+  ctx.fillRect(ox + 2 * p, oy - 2 * p, p, 2 * p);
+  ctx.fillRect(ox + 11 * p, oy - 3 * p, 2 * p, 2 * p);
+  // Crimson cape collar
+  ctx.fillStyle = '#dc2626';
+  ctx.fillRect(ox + 0 * p, oy + 6 * p, 5 * p, 2 * p);
+  ctx.fillRect(ox + 1 * p, oy + 8 * p, 3 * p, 2 * p);
+  // Lightning spark eyes & aura
+  ctx.fillStyle = '#7dd3fc';
+  ctx.fillRect(ox + 11 * p, oy + 3 * p, 2 * p, p);
+  ctx.fillStyle = '#e0f2fe';
+  ctx.fillRect(ox + 12 * p, oy + 3 * p, p, p);
+  ctx.fillRect(ox - 1 * p, oy + 3 * p, p, p);
+}
+
+function drawBonesDetails(ctx: CanvasRenderingContext2D, ox: number, oy: number, p: number) {
+  // Pale skull crown & white fluffy hoodie rim
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(ox + 5 * p, oy + 0 * p, 6 * p, 2 * p);
+  ctx.fillRect(ox + 8 * p, oy + 1 * p, 4 * p, 5 * p);
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillRect(ox + 3 * p, oy + 7 * p, 6 * p, 2 * p);
+  // Hollow dark eye socket with blazing cyan eye flame!
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(ox + 10 * p, oy + 2 * p, 3 * p, 3 * p);
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillRect(ox + 10 * p, oy + 1 * p, p, 3 * p);
+  ctx.fillRect(ox + 9 * p, oy + 2 * p, p, p);
+  ctx.fillStyle = '#e0f2fe';
+  ctx.fillRect(ox + 11 * p, oy + 3 * p, p, p);
+  // Crisp skull grin
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(ox + 10 * p, oy + 6 * p, 3 * p, p);
+}
+
+function drawDealerDetails(ctx: CanvasRenderingContext2D, ox: number, oy: number, p: number) {
+  // Slick dark hair crest
+  ctx.fillStyle = '#090d16';
+  ctx.fillRect(ox + 4 * p, oy - 2 * p, 7 * p, 2 * p);
+  ctx.fillRect(ox + 9 * p, oy - 1 * p, 3 * p, p);
+  // Iconic asymmetric pink & yellow glasses
+  ctx.fillStyle = '#090d16';
+  ctx.fillRect(ox + 7 * p, oy + 2 * p, 7 * p, 4 * p);
+  ctx.fillStyle = '#f472b6';
+  ctx.fillRect(ox + 8 * p, oy + 3 * p, 2 * p, 2 * p);
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(ox + 11 * p, oy + 3 * p, 2 * p, 2 * p);
+  // Sharp pink/red tie on suit belly
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(ox + 5 * p, oy + 8 * p, 6 * p, 2 * p);
+  ctx.fillStyle = '#ef4444';
+  ctx.fillRect(ox + 8 * p, oy + 8 * p, p, 2 * p);
+}
+
+function drawJesterDetails(ctx: CanvasRenderingContext2D, ox: number, oy: number, p: number) {
+  // Two-prong chaos jester hat (purple & gold) with bells
+  ctx.fillStyle = '#3b0764';
+  ctx.fillRect(ox + 3 * p, oy - 3 * p, 3 * p, 3 * p);
+  ctx.fillRect(ox + 2 * p, oy - 2 * p, 2 * p, 2 * p);
+  ctx.fillStyle = '#7c3aed';
+  ctx.fillRect(ox + 4 * p, oy - 2 * p, 2 * p, 2 * p);
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(ox + 1 * p, oy - 1 * p, p, p); // left bell
+  ctx.fillRect(ox + 8 * p, oy - 3 * p, 3 * p, 3 * p);
+  ctx.fillRect(ox + 11 * p, oy - 2 * p, 2 * p, 2 * p);
+  ctx.fillStyle = '#fde047';
+  ctx.fillRect(ox + 13 * p, oy - 1 * p, p, p); // right bell
+  // Golden ruffled neck collar
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(ox + 4 * p, oy + 8 * p, 2 * p, 2 * p);
+  ctx.fillRect(ox + 7 * p, oy + 8 * p, 2 * p, 2 * p);
+  ctx.fillRect(ox + 10 * p, oy + 8 * p, p, 2 * p);
+  // Mischievous glowing yellow eye
+  ctx.fillStyle = '#fef08a';
+  ctx.fillRect(ox + 11 * p, oy + 3 * p, 2 * p, p);
+}
+
 export function drawBirdSprite(
   ctx: CanvasRenderingContext2D,
   frameIndex: number,
@@ -444,6 +589,20 @@ export function drawBirdSprite(
     drawChaliceDetails(ctx, ox, oy, pixelSize);
   } else if (skin.id === 'dice') {
     drawDiceDetails(ctx, ox, oy, pixelSize);
+  } else if (skin.id === 'monarch') {
+    drawMonarchDetails(ctx, ox, oy, pixelSize);
+  } else if (skin.id === 'reactor') {
+    drawReactorDetails(ctx, ox, oy, pixelSize);
+  } else if (skin.id === 'arachnid') {
+    drawArachnidDetails(ctx, ox, oy, pixelSize);
+  } else if (skin.id === 'stormer') {
+    drawStormerDetails(ctx, ox, oy, pixelSize);
+  } else if (skin.id === 'bones') {
+    drawBonesDetails(ctx, ox, oy, pixelSize);
+  } else if (skin.id === 'dealer') {
+    drawDealerDetails(ctx, ox, oy, pixelSize);
+  } else if (skin.id === 'jester') {
+    drawJesterDetails(ctx, ox, oy, pixelSize);
   }
 }
 
@@ -550,180 +709,300 @@ export function drawPowerUpSprite(
   }
 }
 
-// 10 zone-themed 16x16 pixel-art boss silhouettes
-// Legend: . transparent, O dark outline, B primary body, D dark shade, A accent, E eye, W highlight
+// 10 detailed zone-themed 22x18 pixel-art boss sprites
+// Legend: . transparent, O dark outline, D dark shade, B primary body, L light highlight,
+//         A accent, E eye glow, W white gleam, R enraged/core red
 const BOSS_SILHOUETTES: string[][] = [
-  // 1: Meadow Scarecrow Titan
+  // 1: Meadow Scarecrow Crow-King
   [
-    '.....AAAAAA.....',
-    '....AAOOOOAA....',
-    '..OOBBBBBBBBOO..',
-    '.OBBBBBBBBBBBBO.',
-    '.OBBEEBBBBBBEBO.',
-    '.OBBBBBBBBBBBBO.',
-    '.OOBBDDAAADDBOO.',
-    'OOBBBBBBBBBBBBOO',
-    'ODOBBBBBBBBBBOOO',
-    '..OBBBDDDDDBBO..',
-    '...OBBDDDDDBO...',
-    '...OBBO..OBBO...',
-    '...OOOO..OOOO...',
-    '................',
+    '........OOAAOO........',
+    '.......OALLLAAO.......',
+    '......OAALLLAAAO......',
+    '....OOOAAAAAAAAOOO....',
+    '...OODDBBBBBBBBDDOO...',
+    '..OBBLLBBBBBBBBLLBBO..',
+    '..OBBEEWWBBBBWWEEBBO..',
+    '..OBBBEOOBBBBOOEBBBO..',
+    '..ODBBBDDAAAADDBBBDO..',
+    '.OOBBBBLDDDDDDLBBBBOO.',
+    'OOBBBBDDARRRRADDDBBBBO',
+    'ODDBBBBBDDDDDDBBBBBDO.',
+    '..OBBBBDDBBBBDDBBBBO..',
+    '...OOBBDDDDDDDDBBOO...',
+    '....OOBO.OOOO.OBOO....',
+    '....OAOO.OOOO.OOAO....',
+    '.....OO..O..O..OO.....',
+    '......................',
   ],
-  // 2: City Armored Drone
+  // 2: City Cyber Armored Sentinel
   [
-    '..OO..AAAA..OO..',
-    '.OAAOOOOOOOOAAO.',
-    'OOBBBBBBBBBBBBOO',
-    'OBBDAAAAAAAAADBO',
-    'OBBEEBBWWBBEEBBO',
-    'OBBDAAAAAAAAADBO',
-    'OOBBBBBBBBBBBBOO',
-    '.OODDDDDDDDDDOO.',
-    '..OOAOO..OOAOO..',
-    '..OAAOO..OOAAO..',
-    '...OOO....OOO...',
-    '................',
-    '................',
-    '................',
+    '...OOO...AAAA...OOO...',
+    '..OAOO..OALLLAO..OOAO.',
+    '.OOBBBOOOLLLLOOOBBBOO.',
+    'OOBBDDDDAAAAAAADDDDBBO',
+    'OBBLLLBBBBBBBBBBLLLBBO',
+    'OBBDOOEEWWWWWWEEOODBBO',
+    'OBBDLLBBERRRREBBLLDBBO',
+    'OBBDDDDAAAAAAAAADDDDBO',
+    'OOBBBBDDLLLLLLDDBBBBOO',
+    '.OOBBBDDDAAAADDDBBBOO.',
+    '..OOBBDDDDDDDDDDBBOO..',
+    '...OOOBBOOOOOOBBOOO...',
+    '...OAAOO.OAAO.OOAAO...',
+    '...OAARO.OOOO.ORAAO...',
+    '....OOO...OO...OOO....',
+    '......................',
+    '......................',
+    '......................',
   ],
   // 3: Forest Ancient Oak Spirit
   [
-    '..AA..OOOO..AA..',
-    '.OAAOOBBBBOOAAO.',
-    'OOBBBBBBBBBBBBOO',
-    'OBBDDDDDDDDDDBBO',
-    'OBBEEBBBBBBEEBBO',
-    'OBBDWWBBBBWWDBBO',
-    'OBBDDDAAAAADDBBO',
-    '.OBBDDDDDDDDDBO.',
-    '.OOBBBBBBBBBBOO.',
-    '..OBBOOBBOOBBO..',
-    '..OODO.OO.ODOO..',
-    '..OOO..OO..OOO..',
-    '................',
-    '................',
+    '.AA...OO.OOOO.OO...AA.',
+    'OAAO.OLLOLLLLOOLLO.OAO',
+    '.OOAOOLLLLBBBBLLOOAOO.',
+    '.OBBBOOBBLLLLBBOOBBBO.',
+    'OOBBBBDDDDDDDDDDBBBBOO',
+    'OBBLLBBEERRRREEBBLLBBO',
+    'OBBBDDWWRBBBBBRWWDBBBO',
+    'OBBBDDDDAAAAAAADDDDBBO',
+    'OOBBBBDDLLDDLLDDBBBBOO',
+    '.OBBBBDDDDDDDDDDBBBBO.',
+    '..OOBBBDDBBBBDDBBBOO..',
+    '..OOBBOODDOODDOOBBOO..',
+    '..OODAO.OODDOO.OADOO..',
+    '..OAAOO..OAAO..OOAAO..',
+    '...OOO...OOOO...OOO...',
+    '......................',
+    '......................',
+    '......................',
   ],
-  // 4: Desert Dune Golem
+  // 4: Desert Pharaoh Dune Golem
   [
-    '....OOOOOOOO....',
-    '...OABBBBBBAO...',
-    '..OABBBBBBBBAO..',
-    '.OBBDDDDDDDDDBO.',
-    '.OBBEEBBBBBEEBO.',
-    'OOBBDDDAAADDBBOO',
-    'OBBBBBDDDDDDBBBO',
-    'OBBDDDDDDDDDDBBO',
-    'OOBBBDDDDDDDBBOO',
-    '.OOBBBBBBBBBBOO.',
-    '..OOAAO..OAAOO..',
-    '..OOOOO..OOOOO..',
-    '................',
-    '................',
+    '.....OOOOOOOOOOOO.....',
+    '....OAALLLLLLLLAAO....',
+    '...OABBBBAAAABBBBAO...',
+    '..OABBDDAAAAAAADDBAO..',
+    '..OBBDDDDDDDDDDDDBBO..',
+    '.OOBBLBEEWWWWEEBLBBOO.',
+    'OOBBBBBDDERRREDDBBBBBO',
+    'OBBLLBDDDDAAAADDDDLLBO',
+    'OBBBDDDDLLLLLLDDDDBBBO',
+    'OOBBBDDDDDDDDDDDDBBBOO',
+    '.OOBBBBBDDAAAADBBBBOO.',
+    '..OOBBBBDDDDDDBBBBOO..',
+    '...OOBOOBBOOBBOOBOO...',
+    '...OAAOO.OAAO.OOAAO...',
+    '...OOOOO.OOOO.OOOOO...',
+    '......................',
+    '......................',
+    '......................',
   ],
-  // 5: Snow Frost Yeti
+  // 5: Snow Glacial Frost Yeti
   [
-    '...OOO....OOO...',
-    '..OAAOOOOOOAAO..',
-    '.OBBBBBBBBBBBBO.',
-    'OBBWBBBBBBBBWWBO',
-    'OBBEOOOBBBOOEBBO',
-    'OBBBWWWWWWWWBBBO',
-    'OBBDDDDDDDDDDBBO',
-    'OOBBWWDDDDWWBBOO',
-    '.OBBBBBBBBBBBBO.',
-    '..OBBDDDDDDBBO..',
-    '..OOBOO..OOBOO..',
-    '..OOOOO..OOOOO..',
-    '................',
-    '................',
+    '...OOOO........OOOO...',
+    '..OAALLO.OOOO.OLLAOO..',
+    '.OOBBBBBOLLLLOBBBBBOO.',
+    'OOBBLLLLLLBBLLLLLLBBBO',
+    'OBBWWBBOOOOOOOOBBWWBBO',
+    'OBBBLBEEWWBBWWEEBLBBBO',
+    'OBBBDDWWWWWWWWWWDDDBBO',
+    'OOBBBDDRRRWWWRRRDDBBOO',
+    '.OBBLLWWDDDDDDWWLLBBO.',
+    '.OOBBBBBBWWWWBBBBBBBO.',
+    '..OOBBDDDDDDDDDDBBBOO.',
+    '...OOBBBO.OO.OBBBOO...',
+    '...OAAOO..OO..OOAAO...',
+    '...OOOOO..OO..OOOOO...',
+    '......................',
+    '......................',
+    '......................',
+    '......................',
   ],
-  // 6: Volcano Magma Dragon
+  // 6: Volcano Magma Dragon Lord
   [
-    'AA...OOOOOO...AA',
-    'OAO.OABBBBAO.OAO',
-    '.OOBBBBBBBBBBOO.',
-    '.OBBDDDDDDDDDBO.',
-    'OOBBEEBBBBEEBBOO',
-    'OBBBBDDAAADDBBBO',
-    'OABBBDDDDDDBBBAO',
-    '.OOBBBBBBBBBBOO.',
-    '..OBAADDDDAAOO..',
-    '...OODDDDDDOO...',
-    '..OAAO.OO.OAAO..',
-    '..OOO..OO..OOO..',
-    '................',
-    '................',
+    'AA....OOAAAAAAOO....AA',
+    'OAAO.OABLLRRLLBAO.OAAO',
+    '.OAO.OBBLLLLLLBBO.OAO.',
+    '..OOOBBBDDDDDDBBBOOO..',
+    '..OBBLBBEEEEEEBBLBBO..',
+    '.OOBBBDDWRRRRWDDDBBBOO',
+    'OABBBDDDDAAAADDDDBBBAO',
+    'OOBBBDDRRLLLLRRDDBBBBO',
+    '.OOBBDDDDAAAADDDDBBOO.',
+    '..OOBBBBDDDDDDBBBBOO..',
+    '...OBAARRRDDDRRAABO...',
+    '...OOBBDDDDDDDDBBOO...',
+    '...OAAOO.OOOO.OOAAO...',
+    '....OOO..OOOO..OOO....',
+    '......................',
+    '......................',
+    '......................',
+    '......................',
   ],
-  // 7: Ocean Coral Kraken
+  // 7: Ocean Abyssal Coral Kraken
   [
-    '....OOOOOOOO....',
-    '..OOBBBBBBBBOO..',
-    '.OABBBWWWWBBBAO.',
-    'OBBBBBBBBBBBBBBO',
-    'OBBEEBBBBBBEEBBO',
-    'OBBDDDDDDDDDDBBO',
-    '.OOBBAAAAAAABOO.',
-    '.OBOBOBOOBOBOBO.',
-    'OAOOBOBOOBOBOOAO',
-    'OO.OO.OO..OO.OO.',
-    '...OO.OO..OO.OO.',
-    '................',
-    '................',
-    '................',
+    '......OOOOOOOOOO......',
+    '....OOBBLLLLLLBBOO....',
+    '...OABBLBWWWWBBLBAO...',
+    '..OOBBBBBBBBBBBBBBOO..',
+    '.OOBBDDDDDDDDDDDDBBBO.',
+    '.OBBLBEEWWRRWWEEBLBBO.',
+    '.OBBBBDDDDDDDDDDBBBBO.',
+    '..OOBBLLAAAAAALLBBOO..',
+    '..OOBOBOBOOOBOBOBBOO..',
+    '.OAOBOBOBOOOBOBOBOBAO.',
+    '.OAO.OBOB.OO.BOBO.OAO.',
+    '.OO..OAAO.OO.OAAO..OO.',
+    '.....OAO..OO..OAO.....',
+    '.....OO...OO...OO.....',
+    '......................',
+    '......................',
+    '......................',
+    '......................',
   ],
   // 8: Factory Steam Automaton
   [
-    '..OO..AAAA..OO..',
-    '.ODDOOBBBBOODDO.',
-    'OOBBBBBBBBBBBBOO',
-    'OBBAAAAAAAAAABBO',
-    'OBBEEOOWWOOEEBBO',
-    'OBBDDDDDDDDDDBBO',
-    'OOBBAAAAAAAAABOO',
-    'OBBDDDDDDDDDDBBO',
-    '.OOBBBBBBBBBBOO.',
-    '..OAAO.OO.OAAO..',
-    '..OOOO.OO.OOOO..',
-    '................',
-    '................',
-    '................',
+    '..OOO...AAAAAA...OOO..',
+    '.ODAAO.OALLLLAO.OAADO.',
+    '.OODDOOOBBBBBBOOOODDO.',
+    'OOBBBDDDDLLLLDDDDBBBBO',
+    'OBBLLAAAAAAAAAAAALLBBO',
+    'OBBDOOEEWWXXWWEEOODBBO',
+    'OBBDDDDDDERRRDDDDDDBBO',
+    'OOBBLAAAAAAAAAAAALBBOO',
+    'OBBDDDDDDLLLLDDDDDDBBO',
+    '.OOBBDDDAAAAAAADDBBOO.',
+    '..OOBBBBDDDDDDBBBBOO..',
+    '...OOBOOBBOOBBOOBOO...',
+    '...OAAOO.ORRO.OOAAO...',
+    '...OOOOO.OOOO.OOOOO...',
+    '......................',
+    '......................',
+    '......................',
+    '......................',
   ],
   // 9: Sky Storm Titan
   [
-    '.....AAOOAA.....',
-    '...OOWWWWWWWOO..',
-    '.OOBBBBBBBBBBBOO',
-    'OWWBBBAAAABBBWWO',
-    'OBBBEEBBBBEEBBBO',
-    'OOWBDDDDDDDDBWOO',
-    '.OOBBAAAAAAABOO.',
-    '..OOBBWWWWBBOO..',
-    '...OOAA..AAOO...',
-    '....OA....AO....',
-    '...OA......AO...',
-    '................',
-    '................',
-    '................',
+    '.......AAOOOOAA.......',
+    '.....OOAAWWWWAAOO.....',
+    '...OOWWWLLLLLLWWWOO...',
+    '..OBBLLBBBBBBBBLLBBO..',
+    '.OOWBBLBAAAAAAABLBBWOO',
+    'OOWWBBEEWWAAWWEEBBWWOO',
+    '.OOBBBDDLLRRLLDDBBBBO.',
+    '..OOBBDDDAAAADDDBBOO..',
+    '...OOBBWWLLLLWWBBOO...',
+    '....OOBBAA..AABBOO....',
+    '.....OOAA....AAOO.....',
+    '....OAAO......OAAO....',
+    '...OAWO........OWAO...',
+    '....OO..........OO....',
+    '......................',
+    '......................',
+    '......................',
+    '......................',
   ],
   // 10: Castle Shadow Crown King
   [
-    'AA..AA.AA.AA..AA',
-    'OAO.OAOAAOAO.OAO',
-    'OOAAAAAAAAAAAAOO',
-    '.OOBBBBBBBBBBOO.',
-    'OBBDDDDDDDDDDBBO',
-    'OBBEEOOWWOOEEBBO',
-    'OBBDDDAAAAADDBBO',
-    'OOBBDDDDDDDDDBOO',
-    '.OOBBAAAAAAABOO.',
-    '..OOBBDDDDDBOO..',
-    '..OAAO.OO.OAAO..',
-    '..OOOO.OO.OOOO..',
-    '................',
-    '................',
+    'AA..AA..AA..AA..AA..AA',
+    'OAO.OAO.OAAOAO.OAO.OAO',
+    'OOAAAAALLLLLLLLAAAAAOO',
+    '.OOBBAAAAAAAAAABBBBOO.',
+    '.OBBDDDDLLLLLLDDDDBBO.',
+    'OOBBLBEEWWRRWWEEBLBBBO',
+    'OBBBBDDDRRRRRRDDDBBBBO',
+    'OBBLLDDAAAAAAAAADLLBBO',
+    'OOBBDDDDLLLLLLDDDDBBOO',
+    '.OOBBDDDAAAAAAADDBBOO.',
+    '..OOBBBDDDDDDDDBBBOO..',
+    '...OOBOORROORROOBOO...',
+    '...OAAOO.OAAO.OOAAO...',
+    '...OOOOO.OOOO.OOOOO...',
+    '......................',
+    '......................',
+    '......................',
+    '......................',
   ],
 ];
+
+function drawBossAnimatedExtras(
+  ctx: CanvasRenderingContext2D,
+  world: number,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  elapsed: number,
+  enraged: boolean,
+  colors: { bodyColor: string; darkColor: string; accentColor: string; eyeColor: string; glowColor: string; lightColor?: string },
+  p: number,
+) {
+  const wingFlap = Math.sin(elapsed * (enraged ? 11 : 6.5)) * (p * 3.5);
+  const accent = enraged ? '#fb7185' : colors.accentColor;
+
+  if (world === 1 || world === 6 || world === 9) {
+    // Articulated flapping side wings
+    ctx.save();
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = '#090d16';
+      const wx = x + side * (w * 0.48);
+      const wy = y - p * 2 + wingFlap * 0.6;
+      ctx.fillRect(Math.round(wx - (side < 0 ? p * 6 : 0)), Math.round(wy - p * 3), p * 6, p * 5);
+      ctx.fillStyle = world === 9 ? '#f0f9ff' : colors.darkColor;
+      ctx.fillRect(Math.round(wx - (side < 0 ? p * 5 : -p)), Math.round(wy - p * 2), p * 4, p * 3);
+      ctx.fillStyle = accent;
+      ctx.fillRect(Math.round(wx - (side < 0 ? p * 5 : -p * 3)), Math.round(wy - p * 2), p * 2, p);
+    }
+    ctx.restore();
+  } else if (world === 2 || world === 8) {
+    // Spinning turbine gears behind shoulders
+    ctx.save();
+    ctx.translate(Math.round(x - w * 0.5), Math.round(y));
+    ctx.rotate(elapsed * (enraged ? 5 : 2.5));
+    ctx.fillStyle = '#090d16';
+    ctx.fillRect(-p * 3, -p * 3, p * 6, p * 6);
+    ctx.fillStyle = accent;
+    ctx.fillRect(-p * 2, -p * 2, p * 4, p * 4);
+    ctx.fillStyle = '#090d16';
+    ctx.fillRect(-p, -p, p * 2, p * 2);
+    ctx.restore();
+  } else if (world === 3 || world === 7) {
+    // Swaying vines / tentacles along bottom
+    ctx.save();
+    for (let t = -2; t <= 2; t++) {
+      const sway = Math.round(Math.sin(elapsed * 4.5 + t * 1.1) * p * 1.5);
+      ctx.fillStyle = '#090d16';
+      ctx.fillRect(Math.round(x + t * p * 3.5 + sway - p), Math.round(y + h * 0.34), p * 2, p * 4);
+      ctx.fillStyle = world === 7 ? accent : colors.bodyColor;
+      ctx.fillRect(Math.round(x + t * p * 3.5 + sway - p * 0.5), Math.round(y + h * 0.35), p, p * 3);
+    }
+    ctx.restore();
+  } else if (world === 4 || world === 5) {
+    // Orbiting sandstone relics / ice shards
+    ctx.save();
+    for (let s = 0; s < 3; s++) {
+      const ang = elapsed * (enraged ? 3.2 : 1.9) + (s * Math.PI * 2) / 3;
+      const sx = Math.round(x + Math.cos(ang) * (w * 0.62));
+      const sy = Math.round(y + Math.sin(ang) * (h * 0.42));
+      ctx.fillStyle = '#090d16';
+      ctx.fillRect(sx - p, sy - p, p * 2.5, p * 2.5);
+      ctx.fillStyle = world === 5 ? '#e0f2fe' : accent;
+      ctx.fillRect(sx - p * 0.5, sy - p * 0.5, p * 1.5, p * 1.5);
+    }
+    ctx.restore();
+  } else if (world === 10) {
+    // Floating shadow crown runes & royal mantle pulses
+    ctx.save();
+    const bob = Math.sin(elapsed * 4.2) * p;
+    for (let k = -1; k <= 1; k++) {
+      ctx.fillStyle = enraged ? '#f43f5e' : '#c084fc';
+      ctx.fillRect(Math.round(x + k * p * 7), Math.round(y - h * 0.56 + bob), p * 2, p * 2);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(Math.round(x + k * p * 7 + p * 0.5), Math.round(y - h * 0.55 + bob), p, p);
+    }
+    ctx.restore();
+  }
+}
 
 export function drawBossSprite(
   ctx: CanvasRenderingContext2D,
@@ -732,41 +1011,52 @@ export function drawBossSprite(
   y: number,
   elapsed: number,
   hurtFlash: boolean,
-  colors: { bodyColor: string; darkColor: string; accentColor: string; eyeColor: string; glowColor: string },
+  colors: { bodyColor: string; darkColor: string; accentColor: string; eyeColor: string; glowColor: string; lightColor?: string },
   pixelSize = 4,
+  enraged = false,
 ) {
   const idx = Math.max(0, Math.min(BOSS_SILHOUETTES.length - 1, Math.floor(world) - 1));
   const frame = BOSS_SILHOUETTES[idx];
-  const w = frame[0].length * pixelSize;
-  const h = frame.length * pixelSize;
+  const p = Math.max(3, Math.round(pixelSize * 0.8)); // crisp balanced 22x18 scale
+  const w = frame[0].length * p;
+  const h = frame.length * p;
   const ox = Math.round(x - w / 2);
   const oy = Math.round(y - h / 2);
 
-  // Subtle biome aura behind the boss
-  const pulse = 0.2 + Math.sin(elapsed * 5.2) * 0.08;
+  // Biome aura (flares brighter & crimson-tinted during Phase 2!)
+  const pulse = (enraged ? 0.34 : 0.2) + Math.sin(elapsed * (enraged ? 9.5 : 5.2)) * 0.08;
   ctx.save();
-  ctx.globalAlpha = hurtFlash ? 0.55 : pulse;
-  ctx.fillStyle = hurtFlash ? '#ffffff' : colors.glowColor;
+  ctx.globalAlpha = hurtFlash ? 0.62 : pulse;
+  ctx.fillStyle = hurtFlash ? '#ffffff' : enraged ? '#f43f5e' : colors.glowColor;
   ctx.beginPath();
-  ctx.arc(x, y, w * 0.56, 0, Math.PI * 2);
+  ctx.arc(x, y, w * (enraged ? 0.64 : 0.55), 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+
+  // Animated wings/gears/vines/shards drawn behind body
+  drawBossAnimatedExtras(ctx, world, x, y, w, h, elapsed, enraged, colors, p);
 
   const pal: Record<string, string> = hurtFlash
     ? {
         O: '#ffffff',
         B: '#fef08a',
         D: '#fca5a5',
+        L: '#ffffff',
         A: '#ffffff',
         E: '#ffffff',
+        R: '#ffffff',
+        X: '#ffffff',
         W: '#ffffff',
       }
     : {
-        O: '#0f172a',
+        O: '#090d16',
         B: colors.bodyColor,
         D: colors.darkColor,
+        L: colors.lightColor ?? colors.accentColor,
         A: colors.accentColor,
-        E: colors.eyeColor,
+        E: enraged ? '#ff3b6b' : colors.eyeColor,
+        R: enraged ? '#fef08a' : '#f43f5e',
+        X: '#0f172a',
         W: '#ffffff',
       };
 
@@ -776,7 +1066,20 @@ export function drawBossSprite(
       const ch = row[c];
       if (ch === '.') continue;
       ctx.fillStyle = pal[ch] ?? colors.bodyColor;
-      ctx.fillRect(ox + c * pixelSize, oy + r * pixelSize, pixelSize, pixelSize);
+      ctx.fillRect(ox + c * p, oy + r * p, p, p);
     }
+  }
+
+  // Enraged Phase 2 crackling sparks around boss hull
+  if (enraged && !hurtFlash) {
+    ctx.save();
+    for (let i = 0; i < 4; i++) {
+      const ang = elapsed * 6.5 + i * (Math.PI / 2);
+      const sx = Math.round(x + Math.cos(ang) * (w * 0.52));
+      const sy = Math.round(y + Math.sin(ang * 1.4) * (h * 0.44));
+      ctx.fillStyle = i % 2 === 0 ? '#fef08a' : '#fb7185';
+      ctx.fillRect(sx, sy, 3, 3);
+    }
+    ctx.restore();
   }
 }

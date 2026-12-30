@@ -34,7 +34,7 @@ class PixelWingUpdateManager(
         private const val REPO_NAME = "pixel-wing-game"
         private const val LATEST_API = "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/latest"
         private const val ARCADE_TAG_API = "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/tags/Arcade"
-        private const val FALLBACK_RELEASE_URL = "https://github.com/$REPO_OWNER/$REPO_NAME/releases/tag/Arcade"
+        private const val FALLBACK_RELEASE_URL = "https://github.com/$REPO_OWNER/$REPO_NAME/releases"
         private val ALLOWED_HOSTS = setOf(
             "github.com",
             "objects.githubusercontent.com",

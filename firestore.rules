@@ -37,7 +37,7 @@ service cloud.firestore {
     }
 
     function isValidSkin(skin) {
-      return skin is string && skin in ['classic', 'crimson', 'emerald', 'sapphire', 'gold', 'santa', 'reindeer', 'snowman', 'phoenix', 'celestial', 'cup', 'mug', 'chalice', 'dice'];
+      return skin is string && skin in ['classic', 'crimson', 'emerald', 'sapphire', 'gold', 'santa', 'reindeer', 'snowman', 'phoenix', 'celestial', 'cup', 'mug', 'chalice', 'dice', 'monarch', 'reactor', 'arachnid', 'stormer', 'bones', 'dealer', 'jester'];
     }
 
     function isValidMap(mapId) {
@@ -66,6 +66,12 @@ service cloud.firestore {
 
     function isValidAlias(alias) {
       return alias is string && alias.size() >= 1 && alias.size() <= 16;
+    }
+
+    function matchesAuthEmail(email) {
+      return !('email' in request.auth.token) ||
+        !(request.auth.token.email is string) ||
+        email.lower() == request.auth.token.email.lower();
     }
 
     // ---- Leaderboard Validation Blueprint (no PII allowed) ----
@@ -236,16 +242,12 @@ service cloud.firestore {
         data.uid == userId &&
         data.uid == request.auth.uid &&
         data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
-        (
-          !(request.auth.token.get('email', null) is string) ||
-          data.email.lower() == request.auth.token.email.lower()
-        ) &&
         isValidDisplayName(data.displayName) &&
         data.unlockedSkins is list &&
         data.unlockedSkins.size() >= 1 &&
-        data.unlockedSkins.size() <= 14 &&
+        data.unlockedSkins.size() <= 21 &&
         data.unlockedSkins[0] is string &&
-        data.unlockedSkins.hasOnly(['classic', 'crimson', 'emerald', 'sapphire', 'gold', 'santa', 'reindeer', 'snowman', 'phoenix', 'celestial', 'cup', 'mug', 'chalice', 'dice']) &&
+        data.unlockedSkins.hasOnly(['classic', 'crimson', 'emerald', 'sapphire', 'gold', 'santa', 'reindeer', 'snowman', 'phoenix', 'celestial', 'cup', 'mug', 'chalice', 'dice', 'monarch', 'reactor', 'arachnid', 'stormer', 'bones', 'dealer', 'jester']) &&
         isValidSkin(data.selectedSkin) &&
         data.selectedSkin in data.unlockedSkins &&
         (!('unlockedMaps' in data) || (
@@ -460,6 +462,7 @@ service cloud.firestore {
         isValidId(userId) &&
         isOwner(userId) &&
         isValidUserProfile(incoming(), userId) &&
+        matchesAuthEmail(incoming().email) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
 
@@ -467,7 +470,56 @@ service cloud.firestore {
         isValidId(userId) &&
         isOwner(userId) &&
         isValidUserProfile(incoming(), userId) &&
-        incoming().updatedAt == request.time;
+        incoming().updatedAt == request.time &&
+        (!('uid' in existing()) || incoming().uid == existing().uid) &&
+        (
+          (!('email' in existing()) && matchesAuthEmail(incoming().email)) ||
+          (('email' in existing()) && (incoming().email == existing().email || matchesAuthEmail(incoming().email)))
+        ) &&
+        (
+          // Action: Standard profile/stats/progress update (immutable uid & createdAt)
+          (
+            ('createdAt' in existing()) &&
+            existing().createdAt is timestamp &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'email',
+              'displayName',
+              'unlockedSkins',
+              'selectedSkin',
+              'unlockedMaps',
+              'selectedMap',
+              'totalCoins',
+              'bestScore',
+              'gamesPlayed',
+              'soundMuted',
+              'dailyQuests',
+              'adventure',
+              'updatedAt'
+            ])
+          ) ||
+          // Action: Legacy createdAt repair (only when missing or non-timestamp)
+          (
+            (!('createdAt' in existing()) || !(existing().createdAt is timestamp)) &&
+            incoming().createdAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'email',
+              'displayName',
+              'unlockedSkins',
+              'selectedSkin',
+              'unlockedMaps',
+              'selectedMap',
+              'totalCoins',
+              'bestScore',
+              'gamesPlayed',
+              'soundMuted',
+              'dailyQuests',
+              'adventure',
+              'createdAt',
+              'updatedAt'
+            ])
+          )
+        );
 
       allow delete: if false;
     }

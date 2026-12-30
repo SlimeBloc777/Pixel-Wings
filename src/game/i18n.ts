@@ -100,6 +100,8 @@ export interface TranslationStrings {
   authSignInError: string;
   authSignOutError: string;
   authSyncError: string;
+  cloudReadOnlyNotice: string;
+  cloudRetrySync: string;
   syncSaving: string;
   syncPublished: string;
   syncSavedAccount: string;
@@ -123,6 +125,36 @@ export interface TranslationStrings {
   shakeLabel: string;
   hapticsLabel: string;
   reportBug: string;
+  modsBtnLabel: string;
+  modsTitle: string;
+  modsSubtitle: string;
+  modsImportFile: string;
+  modsPasteJson: string;
+  modsDownloadTemplate: string;
+  modsCopyTemplate: string;
+  modsCopied: string;
+  modsInstallBtn: string;
+  modsInstalledTitle: string;
+  modsEmptyTitle: string;
+  modsEmptyHint: string;
+  modsRankingPausedNote: string;
+  modsLocalSectionTitle: string;
+  modsSkinsCount: (n: number) => string;
+  modsMapsCount: (n: number) => string;
+  modsDeleteAria: (name: string) => string;
+  modInstalledMsg: (name: string) => string;
+  modErrorByCode: Record<
+    | 'invalid_json'
+    | 'invalid_object'
+    | 'invalid_id'
+    | 'invalid_name'
+    | 'invalid_skin'
+    | 'invalid_map'
+    | 'invalid_hex'
+    | 'empty_mod'
+    | 'max_mods',
+    string
+  >;
   on: string;
   off: string;
   floatStreak: (n: number) => string;
@@ -142,6 +174,7 @@ export interface TranslationStrings {
   achFilterChristmas: string;
   achUnlockedCount: (done: number, total: number) => string;
   achUnlockedToast: string;
+  achMasterToast: string;
   achNextChristmas: string;
   achUnlockedLabel: string;
   achNames: Record<AchievementId, { title: string; desc: string }>;
@@ -305,6 +338,7 @@ export interface TranslationStrings {
   authErrNeedName: string;
   authErrGoogleAndroidNotReady: string;
   authErrGoogleCancelled: string;
+  authErrPopupBlocked: string;
   authErrGeneric: string;
   questsBtn: string;
   questsTitle: string;
@@ -349,6 +383,17 @@ export interface TranslationStrings {
   advToastWorldSkin: string;
   advToastWorldMap: string;
   skinAdvLockedTitle: (name: string, world: number) => string;
+  skinAchLockedTitle: (name: string, req: string) => string;
+  skinUnlockHowTitle: string;
+  skinUnlockCoinsRemaining: (have: number, cost: number) => string;
+  skinUnlockSeasonalNote: string;
+  skinUnlockProgress: (current: number, goal: number) => string;
+  skinUnlockTagCoins: string;
+  skinUnlockTagQuests: string;
+  skinUnlockTagAdventure: string;
+  skinUnlockTagBossRush: string;
+  skinUnlockTagAchievement: string;
+  skinUnlockTagSeasonal: string;
   mapAdvLockedTitle: (name: string, world: number) => string;
   gamepadHint: string;
 }
@@ -414,6 +459,13 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
       mug: 'Mug',
       chalice: 'Chalice',
       dice: 'Dice',
+      monarch: 'Monarca Verde',
+      reactor: 'Ala Reactor',
+      arachnid: 'Tejedor Carmesí',
+      stormer: 'Heraldo Trueno',
+      bones: 'Juez Azul',
+      dealer: 'Vendedor Neón',
+      jester: 'Bufón del Caos',
     },
     skinsModalTitle: 'Aspectos y estadísticas',
     skinSectionTitle: 'Aspecto del ave',
@@ -457,6 +509,8 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     authSignInError: 'No se pudo iniciar sesión con Google. Intenta de nuevo.',
     authSignOutError: 'No se pudo cerrar la sesión.',
     authSyncError: 'Sesión iniciada, pero no se pudo sincronizar el perfil en línea.',
+    cloudReadOnlyNotice: 'Nube en solo lectura por ahora; tu progreso se guarda en este dispositivo.',
+    cloudRetrySync: 'Reintentar',
     syncSaving: 'Guardando en ranking global…',
     syncPublished: 'Publicado en el ranking global',
     syncSavedAccount: 'Partida guardada en tu cuenta',
@@ -480,6 +534,35 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     shakeLabel: 'Sacudida y destellos',
     hapticsLabel: 'Vibración háptica',
     reportBug: 'Reportar error',
+    modsBtnLabel: 'Mods (JSON local)',
+    modsTitle: 'Mods locales',
+    modsSubtitle: 'Importa paquetes JSON para añadir skins, colores de mapas y ajustes de física locales.',
+    modsImportFile: 'Importar JSON',
+    modsPasteJson: 'Pegar JSON',
+    modsDownloadTemplate: 'Plantilla JSON',
+    modsCopyTemplate: 'Copiar',
+    modsCopied: 'Copiado',
+    modsInstallBtn: 'Validar e instalar',
+    modsInstalledTitle: 'Mods instalados',
+    modsEmptyTitle: 'Aún no tienes mods',
+    modsEmptyHint: 'Descarga la plantilla JSON de ejemplo, edítala e impórtala aquí.',
+    modsRankingPausedNote: 'Hay un mod de física activo: el envío al ranking global está pausado hasta desactivarlo.',
+    modsLocalSectionTitle: 'Mods locales',
+    modsSkinsCount: (n) => `${n} ${n === 1 ? 'skin' : 'skins'}`,
+    modsMapsCount: (n) => `${n} ${n === 1 ? 'mapa' : 'mapas'}`,
+    modsDeleteAria: (name) => `Eliminar mod ${name}`,
+    modInstalledMsg: (name) => `Mod "${name}" instalado.`,
+    modErrorByCode: {
+      invalid_json: 'El archivo no contiene JSON válido.',
+      invalid_object: 'El mod debe ser un objeto JSON.',
+      invalid_id: 'El ID del mod solo admite letras, números, guiones y guion bajo.',
+      invalid_name: 'Falta un nombre válido para el mod.',
+      invalid_skin: 'Una skin del mod tiene formato inválido.',
+      invalid_map: 'Un mapa del mod tiene formato inválido.',
+      invalid_hex: 'Color hexadecimal inválido (usa #RRGGBB).',
+      empty_mod: 'El mod debe incluir al menos una skin, un mapa o ajustes de física.',
+      max_mods: 'Límite máximo de 20 mods alcanzado.',
+    },
     on: 'Sí',
     off: 'No',
     floatStreak: (n) => `+${n} RACHA!`,
@@ -499,6 +582,7 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     achFilterChristmas: 'Navidad',
     achUnlockedCount: (done, total) => `${done} / ${total} desbloqueados`,
     achUnlockedToast: 'Logro desbloqueado',
+    achMasterToast: '¡TODOS LOS LOGROS COMPLETADOS!',
     achNextChristmas: 'Próxima Navidad',
     achUnlockedLabel: 'Completado',
     achNames: {
@@ -526,6 +610,17 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
       xmas_skin_1: { title: 'Espíritu festivo', desc: '1 aspecto navideño' },
       xmas_skin_3: { title: 'Colección polar', desc: 'Los 3 aspectos navideños' },
       xmas_score_25: { title: 'Vuelo invernal', desc: 'Supera 25 pts en Navidad' },
+      boss_first: { title: 'Cazador de jefes', desc: 'Derrota tu primer jefe de Aventura' },
+      bosses_5: { title: 'Matagigantes', desc: 'Derrota 5 jefes distintos de Aventura' },
+      bosses_10: { title: 'Azote de los reinos', desc: 'Derrota a los 10 jefes de Aventura' },
+      boss_rush_run: { title: 'Racha imparable', desc: 'Supera 3 jefes seguidos en Boss Rush' },
+      boss_rush_clear: { title: 'Monarca Supremo', desc: 'Completa todo el Boss Rush (10/10)' },
+      laser_hits_10: { title: 'Puntería láser', desc: 'Conecta 10 disparos láser' },
+      turbo_uses_5: { title: 'Velocidad luz', desc: 'Activa 5 Turbos' },
+      race_played_3: { title: 'Corredor nato', desc: 'Completa 3 carreras multijugador' },
+      race_win_1: { title: 'Primero en la meta', desc: 'Gana una carrera en 1.er lugar' },
+      party_games_3: { title: 'Alma de la fiesta', desc: 'Juega 3 minijuegos de Party Mode' },
+      all_achievements: { title: 'Leyenda de Pixel Wing', desc: 'Consigue todos los logros generales' },
     },
     rankUpToast: (rank, delta) => `¡Subiste al #${rank}! (+${delta})`,
     rankEnteredToast: (rank) => `¡Entraste al Top 25 en #${rank}!`,
@@ -550,7 +645,7 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     lanModeFirestore: 'Nube multi-dispositivo (Firestore)',
     lanModeBroadcast: 'Local entre pestañas',
     lanModeAndroid: 'Wi-Fi directo (TCP)',
-    lanModeP2p: 'Online P2P (WebRTC · Mantenimiento)',
+    lanModeP2p: 'Online P2P (WebRTC)',
     lanStealHint: 'Toca a un rival con poder activo para robárselo.',
     lanResultsTitle: 'Posiciones',
     lanAliveTag: 'Volando',
@@ -622,8 +717,8 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     mpRoomSection: 'Salas en línea / Wi-Fi',
     mpTabLocal: 'Local / Bots',
     mpTabOnline: 'Online P2P',
-    mpMaintenanceBadge: 'Mantenimiento',
-    mpOnlineMaintenanceDesc: 'Modo experimental en mantenimiento (P2P WebRTC). Puedes probarlo, aunque la conexión puede fallar en redes móviles estrictas o tras NAT.',
+    mpMaintenanceBadge: '',
+    mpOnlineMaintenanceDesc: 'Conexión directa P2P WebRTC para jugar desde cualquier red con código de sala.',
     mpOnlineNeedAuth: 'Inicia sesión con una cuenta verificada en Ranking para crear o unirte a salas Online P2P.',
     mpOnlineCreateBtn: 'Crear sala P2P',
     mpOnlineJoinBtn: 'Unirse P2P',
@@ -698,6 +793,8 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     authErrNeedName: 'Escribe un nombre válido (1 a 24 caracteres).',
     authErrGoogleAndroidNotReady: 'Google en APK requiere registrar el SHA-1 en Firebase Console. Mientras tanto puedes entrar con correo.',
     authErrGoogleCancelled: 'Inicio de sesión con Google cancelado.',
+    authErrPopupBlocked:
+      'El navegador bloqueó la ventana de Google (común en Safari/iOS). Permite ventanas emergentes o entra con correo y contraseña.',
     authErrGeneric: 'No se pudo completar la acción. Inténtalo de nuevo.',
     questsBtn: 'Misiones',
     questsTitle: 'Misiones diarias',
@@ -769,6 +866,18 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     advToastWorldSkin: '¡Nueva skin 1930s!',
     advToastWorldMap: '¡Nuevo lugar desbloqueado!',
     skinAdvLockedTitle: (name, w) => `${name} — completa Mundo ${w} en Aventura`,
+    skinAchLockedTitle: (name, req) => `${name} — ${req}`,
+    skinUnlockHowTitle: 'Cómo desbloquear',
+    skinUnlockCoinsRemaining: (have, cost) =>
+      `${have} / ${cost} monedas (faltan ${Math.max(0, cost - have)})`,
+    skinUnlockSeasonalNote: 'Disponible durante el evento de Navidad.',
+    skinUnlockProgress: (current, goal) => `Progreso: ${current}/${goal}`,
+    skinUnlockTagCoins: 'Monedas',
+    skinUnlockTagQuests: 'Misiones',
+    skinUnlockTagAdventure: 'Aventura',
+    skinUnlockTagBossRush: 'Boss Rush',
+    skinUnlockTagAchievement: 'Logro',
+    skinUnlockTagSeasonal: 'Navidad',
     mapAdvLockedTitle: (name, w) => `${name} — completa Mundo ${w} en Aventura`,
     gamepadHint: 'Mando / TV: D-Pad mover · A elegir · B volver · LB/RB mundos',
   },
@@ -832,6 +941,13 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
       mug: 'Mug',
       chalice: 'Chalice',
       dice: 'Dice',
+      monarch: 'Verdant Monarch',
+      reactor: 'Arc Wing',
+      arachnid: 'Crimson Weaver',
+      stormer: 'Thunder Herald',
+      bones: 'Blue Judge',
+      dealer: 'Neon Dealer',
+      jester: 'Chaos Jester',
     },
     skinsModalTitle: 'Skins & stats',
     skinSectionTitle: 'Bird skin',
@@ -875,6 +991,8 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     authSignInError: 'Could not sign in with Google. Try again.',
     authSignOutError: 'Could not sign out.',
     authSyncError: 'Signed in, but could not sync online profile.',
+    cloudReadOnlyNotice: 'Cloud sync is read-only right now; your progress is saved locally.',
+    cloudRetrySync: 'Retry',
     syncSaving: 'Saving to global ranking…',
     syncPublished: 'Published to global ranking',
     syncSavedAccount: 'Run saved to your account',
@@ -898,6 +1016,35 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     shakeLabel: 'Screen shake & flash',
     hapticsLabel: 'Haptic feedback',
     reportBug: 'Report bug',
+    modsBtnLabel: 'Mods (Local JSON)',
+    modsTitle: 'Local Mods',
+    modsSubtitle: 'Import JSON packs to add custom bird skins, map themes, and local physics tweaks.',
+    modsImportFile: 'Import JSON',
+    modsPasteJson: 'Paste JSON',
+    modsDownloadTemplate: 'JSON Template',
+    modsCopyTemplate: 'Copy',
+    modsCopied: 'Copied',
+    modsInstallBtn: 'Validate & install',
+    modsInstalledTitle: 'Installed mods',
+    modsEmptyTitle: 'No mods installed yet',
+    modsEmptyHint: 'Download the starter JSON template, tweak it, and import it here.',
+    modsRankingPausedNote: 'A physics mod is active: global leaderboard upload is paused until disabled.',
+    modsLocalSectionTitle: 'Local mods',
+    modsSkinsCount: (n) => `${n} ${n === 1 ? 'skin' : 'skins'}`,
+    modsMapsCount: (n) => `${n} ${n === 1 ? 'map' : 'maps'}`,
+    modsDeleteAria: (name) => `Delete mod ${name}`,
+    modInstalledMsg: (name) => `Mod "${name}" installed.`,
+    modErrorByCode: {
+      invalid_json: 'File is not valid JSON.',
+      invalid_object: 'Mod must be a JSON object.',
+      invalid_id: 'Mod ID may only use letters, numbers, dashes, and underscores.',
+      invalid_name: 'Mod is missing a valid name.',
+      invalid_skin: 'A mod skin entry is invalid.',
+      invalid_map: 'A mod map entry is invalid.',
+      invalid_hex: 'Invalid hex color (use #RRGGBB).',
+      empty_mod: 'Mod must include at least one skin, map, or physics tweak.',
+      max_mods: 'Maximum of 20 mods reached.',
+    },
     on: 'On',
     off: 'Off',
     floatStreak: (n) => `+${n} STREAK!`,
@@ -917,6 +1064,7 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     achFilterChristmas: 'Christmas',
     achUnlockedCount: (done, total) => `${done} / ${total} unlocked`,
     achUnlockedToast: 'Achievement unlocked',
+    achMasterToast: 'ALL ACHIEVEMENTS COMPLETED!',
     achNextChristmas: 'Next Christmas',
     achUnlockedLabel: 'Unlocked',
     achNames: {
@@ -944,6 +1092,17 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
       xmas_skin_1: { title: 'Festive spirit', desc: '1 Christmas skin' },
       xmas_skin_3: { title: 'Polar collection', desc: 'All 3 Christmas skins' },
       xmas_score_25: { title: 'Winter flight', desc: 'Score over 25 in Christmas' },
+      boss_first: { title: 'Boss hunter', desc: 'Defeat your first Adventure boss' },
+      bosses_5: { title: 'Giant slayer', desc: 'Defeat 5 different Adventure bosses' },
+      bosses_10: { title: 'Realm bane', desc: 'Defeat all 10 Adventure bosses' },
+      boss_rush_run: { title: 'Unstoppable streak', desc: 'Clear 3 bosses in a row in Boss Rush' },
+      boss_rush_clear: { title: 'Supreme Monarch', desc: 'Complete all of Boss Rush (10/10)' },
+      laser_hits_10: { title: 'Laser focus', desc: 'Land 10 laser shots' },
+      turbo_uses_5: { title: 'Light speed', desc: 'Activate 5 Turbos' },
+      race_played_3: { title: 'Born racer', desc: 'Complete 3 multiplayer races' },
+      race_win_1: { title: 'First across', desc: 'Win a race in 1st place' },
+      party_games_3: { title: 'Life of the party', desc: 'Play 3 Party Mode minigames' },
+      all_achievements: { title: 'Pixel Wing Legend', desc: 'Unlock all general achievements' },
     },
     rankUpToast: (rank, delta) => `Climbed to #${rank}! (+${delta})`,
     rankEnteredToast: (rank) => `Entered Top 25 at #${rank}!`,
@@ -968,7 +1127,7 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     lanModeFirestore: 'Cloud cross-device (Firestore)',
     lanModeBroadcast: 'Local browser tabs',
     lanModeAndroid: 'Direct Wi-Fi (TCP)',
-    lanModeP2p: 'Online P2P (WebRTC · Maintenance)',
+    lanModeP2p: 'Online P2P (WebRTC)',
     lanStealHint: 'Touch a rival with an active power to steal it.',
     lanResultsTitle: 'Standings',
     lanAliveTag: 'Flying',
@@ -1040,8 +1199,8 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     mpRoomSection: 'Online / Wi-Fi rooms',
     mpTabLocal: 'Local / Bots',
     mpTabOnline: 'Online P2P',
-    mpMaintenanceBadge: 'Maintenance',
-    mpOnlineMaintenanceDesc: 'Experimental mode under maintenance (WebRTC P2P). You can test it, though connections may drop on strict mobile NATs.',
+    mpMaintenanceBadge: '',
+    mpOnlineMaintenanceDesc: 'Direct WebRTC P2P connection to play from any network with a room code.',
     mpOnlineNeedAuth: 'Sign in with a verified account in Ranking to create or join Online P2P rooms.',
     mpOnlineCreateBtn: 'Create P2P room',
     mpOnlineJoinBtn: 'Join P2P',
@@ -1116,6 +1275,8 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     authErrNeedName: 'Enter a valid name (1 to 24 characters).',
     authErrGoogleAndroidNotReady: 'Google in the APK needs the SHA-1 registered in Firebase Console. You can use email sign-in in the meantime.',
     authErrGoogleCancelled: 'Google sign-in cancelled.',
+    authErrPopupBlocked:
+      'Your browser blocked the Google popup (common on Safari/iOS). Allow popups or sign in with email and password.',
     authErrGeneric: 'Could not complete the request. Try again.',
     questsBtn: 'Quests',
     questsTitle: 'Daily quests',
@@ -1187,6 +1348,18 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     advToastWorldSkin: 'New 1930s skin!',
     advToastWorldMap: 'New place unlocked!',
     skinAdvLockedTitle: (name, w) => `${name} — clear World ${w} in Adventure`,
+    skinAchLockedTitle: (name, req) => `${name} — ${req}`,
+    skinUnlockHowTitle: 'How to unlock',
+    skinUnlockCoinsRemaining: (have, cost) =>
+      `${have} / ${cost} coins (${Math.max(0, cost - have)} left)`,
+    skinUnlockSeasonalNote: 'Available during the Christmas event.',
+    skinUnlockProgress: (current, goal) => `Progress: ${current}/${goal}`,
+    skinUnlockTagCoins: 'Coins',
+    skinUnlockTagQuests: 'Quests',
+    skinUnlockTagAdventure: 'Adventure',
+    skinUnlockTagBossRush: 'Boss Rush',
+    skinUnlockTagAchievement: 'Achievement',
+    skinUnlockTagSeasonal: 'Christmas',
     mapAdvLockedTitle: (name, w) => `${name} — clear World ${w} in Adventure`,
     gamepadHint: 'Controller / TV: D-Pad move · A select · B back · LB/RB worlds',
   },
@@ -1250,6 +1423,13 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
       mug: 'Mug',
       chalice: 'Chalice',
       dice: 'Dice',
+      monarch: 'Monarca Verde',
+      reactor: 'Asa Reator',
+      arachnid: 'Tecelão Carmesim',
+      stormer: 'Arauto Trovão',
+      bones: 'Juiz Azul',
+      dealer: 'Vendedor Neon',
+      jester: 'Bobo do Caos',
     },
     skinsModalTitle: 'Visuais e estatísticas',
     skinSectionTitle: 'Visual do pássaro',
@@ -1293,6 +1473,8 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     authSignInError: 'Não foi possível entrar com Google. Tente novamente.',
     authSignOutError: 'Não foi possível sair da conta.',
     authSyncError: 'Conectado, mas não foi possível sincronizar o perfil online.',
+    cloudReadOnlyNotice: 'Nuvem em somente leitura agora; seu progresso está salvo localmente.',
+    cloudRetrySync: 'Tentar de novo',
     syncSaving: 'Salvando no ranking global…',
     syncPublished: 'Publicado no ranking global',
     syncSavedAccount: 'Partida salva na sua conta',
@@ -1316,6 +1498,35 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     shakeLabel: 'Tremor e brilho',
     hapticsLabel: 'Vibração tátil',
     reportBug: 'Reportar erro',
+    modsBtnLabel: 'Mods (JSON local)',
+    modsTitle: 'Mods locais',
+    modsSubtitle: 'Importe pacotes JSON para adicionar skins, cores de mapas e ajustes locais de física.',
+    modsImportFile: 'Importar JSON',
+    modsPasteJson: 'Colar JSON',
+    modsDownloadTemplate: 'Modelo JSON',
+    modsCopyTemplate: 'Copiar',
+    modsCopied: 'Copiado',
+    modsInstallBtn: 'Validar e instalar',
+    modsInstalledTitle: 'Mods instalados',
+    modsEmptyTitle: 'Nenhum mod instalado',
+    modsEmptyHint: 'Baixe o modelo JSON inicial, edite e importe aqui.',
+    modsRankingPausedNote: 'Um mod de física está ativo: o envio ao ranking global está pausado.',
+    modsLocalSectionTitle: 'Mods locais',
+    modsSkinsCount: (n) => `${n} ${n === 1 ? 'skin' : 'skins'}`,
+    modsMapsCount: (n) => `${n} ${n === 1 ? 'mapa' : 'mapas'}`,
+    modsDeleteAria: (name) => `Excluir mod ${name}`,
+    modInstalledMsg: (name) => `Mod "${name}" instalado.`,
+    modErrorByCode: {
+      invalid_json: 'O arquivo não contém JSON válido.',
+      invalid_object: 'O mod deve ser um objeto JSON.',
+      invalid_id: 'O ID só aceita letras, números, hífens e sublinhados.',
+      invalid_name: 'Falta um nome válido para o mod.',
+      invalid_skin: 'Uma skin do mod está inválida.',
+      invalid_map: 'Um mapa do mod está inválido.',
+      invalid_hex: 'Cor hexadecimal inválida (use #RRGGBB).',
+      empty_mod: 'O mod deve incluir uma skin, mapa ou ajuste de física.',
+      max_mods: 'Limite máximo de 20 mods atingido.',
+    },
     on: 'Sim',
     off: 'Não',
     floatStreak: (n) => `+${n} SEQ.!`,
@@ -1335,6 +1546,7 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     achFilterChristmas: 'Natal',
     achUnlockedCount: (done, total) => `${done} / ${total} desbloqueadas`,
     achUnlockedToast: 'Conquista desbloqueada',
+    achMasterToast: 'TODAS AS CONQUISTAS CONCLUÍDAS!',
     achNextChristmas: 'Próximo Natal',
     achUnlockedLabel: 'Concluída',
     achNames: {
@@ -1362,6 +1574,17 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
       xmas_skin_1: { title: 'Espírito festivo', desc: '1 visual natalino' },
       xmas_skin_3: { title: 'Coleção polar', desc: 'Os 3 visuais natalinos' },
       xmas_score_25: { title: 'Voo de inverno', desc: 'Passe de 25 pts no Natal' },
+      boss_first: { title: 'Caçador de chefes', desc: 'Derrote seu primeiro chefe da Aventura' },
+      bosses_5: { title: 'Mata-gigantes', desc: 'Derrote 5 chefes diferentes da Aventura' },
+      bosses_10: { title: 'Flagelo dos reinos', desc: 'Derrote os 10 chefes da Aventura' },
+      boss_rush_run: { title: 'Sequência imparável', desc: 'Vença 3 chefes seguidos no Boss Rush' },
+      boss_rush_clear: { title: 'Monarca Supremo', desc: 'Complete todo o Boss Rush (10/10)' },
+      laser_hits_10: { title: 'Mira laser', desc: 'Acerte 10 disparos laser' },
+      turbo_uses_5: { title: 'Velocidade luz', desc: 'Ative 5 Turbos' },
+      race_played_3: { title: 'Corredor nato', desc: 'Complete 3 corridas multijogador' },
+      race_win_1: { title: 'Primeiro na linha', desc: 'Vença uma corrida em 1º lugar' },
+      party_games_3: { title: 'Alma da festa', desc: 'Jogue 3 minijogos no Party Mode' },
+      all_achievements: { title: 'Lenda de Pixel Wing', desc: 'Conquiste todas as conquistas gerais' },
     },
     rankUpToast: (rank, delta) => `Subiu para #${rank}! (+${delta})`,
     rankEnteredToast: (rank) => `Entrou no Top 25 em #${rank}!`,
@@ -1458,8 +1681,8 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     mpRoomSection: 'Salas online / Wi-Fi',
     mpTabLocal: 'Local / Bots',
     mpTabOnline: 'Online P2P',
-    mpMaintenanceBadge: 'Manutenção',
-    mpOnlineMaintenanceDesc: 'Modo experimental em manutenção (P2P WebRTC). Você pode testar, mas a conexão pode falhar em redes móveis restritas.',
+    mpMaintenanceBadge: '',
+    mpOnlineMaintenanceDesc: 'Conexão direta P2P WebRTC para jogar de qualquer rede com código de sala.',
     mpOnlineNeedAuth: 'Entre com uma conta verificada no Ranking para criar ou entrar em salas Online P2P.',
     mpOnlineCreateBtn: 'Criar sala P2P',
     mpOnlineJoinBtn: 'Entrar P2P',
@@ -1534,6 +1757,8 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     authErrNeedName: 'Digite um nome válido (1 a 24 caracteres).',
     authErrGoogleAndroidNotReady: 'Google no APK precisa do SHA-1 no Firebase Console. Use e-mail enquanto isso.',
     authErrGoogleCancelled: 'Login com Google cancelado.',
+    authErrPopupBlocked:
+      'O navegador bloqueou o popup do Google (comum no Safari/iOS). Permita popups ou entre com e-mail e senha.',
     authErrGeneric: 'Não foi possível concluir a ação. Tente novamente.',
     questsBtn: 'Missões',
     questsTitle: 'Missões diárias',
@@ -1605,6 +1830,18 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     advToastWorldSkin: 'Novo visual 1930s!',
     advToastWorldMap: 'Novo lugar desbloqueado!',
     skinAdvLockedTitle: (name, w) => `${name} — conclua o Mundo ${w} na Aventura`,
+    skinAchLockedTitle: (name, req) => `${name} — ${req}`,
+    skinUnlockHowTitle: 'Como desbloquear',
+    skinUnlockCoinsRemaining: (have, cost) =>
+      `${have} / ${cost} moedas (faltam ${Math.max(0, cost - have)})`,
+    skinUnlockSeasonalNote: 'Disponível durante o evento de Natal.',
+    skinUnlockProgress: (current, goal) => `Progresso: ${current}/${goal}`,
+    skinUnlockTagCoins: 'Moedas',
+    skinUnlockTagQuests: 'Missões',
+    skinUnlockTagAdventure: 'Aventura',
+    skinUnlockTagBossRush: 'Boss Rush',
+    skinUnlockTagAchievement: 'Conquista',
+    skinUnlockTagSeasonal: 'Natal',
     mapAdvLockedTitle: (name, w) => `${name} — conclua o Mundo ${w} na Aventura`,
     gamepadHint: 'Controle / TV: D-Pad mover · A escolher · B voltar · LB/RB mundos',
   },
@@ -1668,6 +1905,13 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
       mug: 'Mug',
       chalice: 'Chalice',
       dice: 'Dice',
+      monarch: 'Monarque Vert',
+      reactor: 'Aile Réacteur',
+      arachnid: 'Tisseur Cramoisi',
+      stormer: 'Héraut Tonnerre',
+      bones: 'Juge Bleu',
+      dealer: 'Vendeur Néon',
+      jester: 'Bouffon du Chaos',
     },
     skinsModalTitle: 'Apparences et stats',
     skinSectionTitle: 'Apparence de l’oiseau',
@@ -1711,6 +1955,8 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     authSignInError: 'Connexion Google impossible. Réessayez.',
     authSignOutError: 'Déconnexion impossible.',
     authSyncError: 'Connecté, mais impossible de synchroniser le profil en ligne.',
+    cloudReadOnlyNotice: 'Cloud en lecture seule pour le moment ; progression sauvée en local.',
+    cloudRetrySync: 'Réessayer',
     syncSaving: 'Enregistrement au classement…',
     syncPublished: 'Publié dans le classement mondial',
     syncSavedAccount: 'Partie enregistrée sur votre compte',
@@ -1734,6 +1980,35 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     shakeLabel: 'Secousses et flash',
     hapticsLabel: 'Vibrations haptiques',
     reportBug: 'Signaler un bug',
+    modsBtnLabel: 'Mods (JSON local)',
+    modsTitle: 'Mods locaux',
+    modsSubtitle: 'Importez des packs JSON pour ajouter des skins, thèmes de carte et réglages physiques locaux.',
+    modsImportFile: 'Importer JSON',
+    modsPasteJson: 'Coller JSON',
+    modsDownloadTemplate: 'Modèle JSON',
+    modsCopyTemplate: 'Copier',
+    modsCopied: 'Copié',
+    modsInstallBtn: 'Valider et installer',
+    modsInstalledTitle: 'Mods installés',
+    modsEmptyTitle: 'Aucun mod installé',
+    modsEmptyHint: 'Téléchargez le modèle JSON de départ, modifiez-le puis importez-le ici.',
+    modsRankingPausedNote: 'Un mod physique est actif : l’envoi au classement global est suspendu.',
+    modsLocalSectionTitle: 'Mods locaux',
+    modsSkinsCount: (n) => `${n} ${n === 1 ? 'skin' : 'skins'}`,
+    modsMapsCount: (n) => `${n} ${n === 1 ? 'carte' : 'cartes'}`,
+    modsDeleteAria: (name) => `Supprimer le mod ${name}`,
+    modInstalledMsg: (name) => `Mod « ${name} » installé.`,
+    modErrorByCode: {
+      invalid_json: 'Le fichier n’est pas un JSON valide.',
+      invalid_object: 'Le mod doit être un objet JSON.',
+      invalid_id: 'L’ID n’accepte que des lettres, chiffres, tirets et underscores.',
+      invalid_name: 'Nom de mod manquant ou invalide.',
+      invalid_skin: 'Un skin du mod est invalide.',
+      invalid_map: 'Une carte du mod est invalide.',
+      invalid_hex: 'Couleur hexadécimale invalide (#RRGGBB).',
+      empty_mod: 'Le mod doit inclure au moins un skin, une carte ou un réglage physique.',
+      max_mods: 'Limite maximale de 20 mods atteinte.',
+    },
     on: 'Oui',
     off: 'Non',
     floatStreak: (n) => `+${n} SÉRIE !`,
@@ -1753,6 +2028,7 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     achFilterChristmas: 'Noël',
     achUnlockedCount: (done, total) => `${done} / ${total} débloqués`,
     achUnlockedToast: 'Succès débloqué',
+    achMasterToast: 'TOUS LES SUCCÈS DÉBLOQUÉS !',
     achNextChristmas: 'Noël prochain',
     achUnlockedLabel: 'Débloqué',
     achNames: {
@@ -1780,6 +2056,17 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
       xmas_skin_1: { title: 'Esprit festif', desc: '1 apparence de Noël' },
       xmas_skin_3: { title: 'Collection polaire', desc: 'Les 3 apparences de Noël' },
       xmas_score_25: { title: 'Vol hivernal', desc: 'Dépasser 25 pts à Noël' },
+      boss_first: { title: 'Chasseur de boss', desc: 'Bats ton premier boss d’Aventure' },
+      bosses_5: { title: 'Tueur de géants', desc: 'Bats 5 boss différents d’Aventure' },
+      bosses_10: { title: 'Fléau des royaumes', desc: 'Bats les 10 boss d’Aventure' },
+      boss_rush_run: { title: 'Série imparable', desc: 'Passe 3 boss de suite en Boss Rush' },
+      boss_rush_clear: { title: 'Monarque Suprême', desc: 'Termine tout le Boss Rush (10/10)' },
+      laser_hits_10: { title: 'Tir laser', desc: 'Touche 10 fois au laser' },
+      turbo_uses_5: { title: 'Vitesse lumière', desc: 'Active 5 Turbos' },
+      race_played_3: { title: 'Pilote né', desc: 'Termine 3 courses multijoueur' },
+      race_win_1: { title: 'Premier à la ligne', desc: 'Gagne une course à la 1re place' },
+      party_games_3: { title: 'Âme de la fête', desc: 'Joue à 3 mini-jeux Party Mode' },
+      all_achievements: { title: 'Légende Pixel Wing', desc: 'Débloque tous les succès généraux' },
     },
     rankUpToast: (rank, delta) => `Passé #${rank} ! (+${delta})`,
     rankEnteredToast: (rank) => `Entré dans le Top 25 (#${rank}) !`,
@@ -1804,7 +2091,7 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     lanModeFirestore: 'Cloud multi-appareils (Firestore)',
     lanModeBroadcast: 'Local entre onglets',
     lanModeAndroid: 'Wi-Fi direct (TCP)',
-    lanModeP2p: 'En ligne P2P (WebRTC · Maintenance)',
+    lanModeP2p: 'En ligne P2P (WebRTC)',
     lanStealHint: 'Touchez un rival avec un pouvoir actif pour le voler.',
     lanResultsTitle: 'Classement',
     lanAliveTag: 'En vol',
@@ -1876,8 +2163,8 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     mpRoomSection: 'Salons en ligne / Wi-Fi',
     mpTabLocal: 'Local / Bots',
     mpTabOnline: 'En ligne P2P',
-    mpMaintenanceBadge: 'Maintenance',
-    mpOnlineMaintenanceDesc: 'Mode expérimental en maintenance (WebRTC P2P). Tu peux le tester, mais la connexion peut échouer sur des réseaux mobiles stricts.',
+    mpMaintenanceBadge: '',
+    mpOnlineMaintenanceDesc: 'Connexion directe P2P WebRTC pour jouer depuis n’importe quel réseau avec un code.',
     mpOnlineNeedAuth: 'Connecte-toi avec un compte vérifié dans Classement pour créer ou rejoindre des salons En ligne P2P.',
     mpOnlineCreateBtn: 'Créer salon P2P',
     mpOnlineJoinBtn: 'Rejoindre P2P',
@@ -1952,6 +2239,8 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     authErrNeedName: 'Entrez un nom valide (1 à 24 caractères).',
     authErrGoogleAndroidNotReady: 'Google sur APK nécessite le SHA-1 dans Firebase Console. Utilisez l’e-mail en attendant.',
     authErrGoogleCancelled: 'Connexion Google annulée.',
+    authErrPopupBlocked:
+      'Le navigateur a bloqué la fenêtre Google (fréquent sur Safari/iOS). Autorisez les pop-ups ou utilisez e-mail et mot de passe.',
     authErrGeneric: 'Impossible de terminer l’action. Réessayez.',
     questsBtn: 'Missions',
     questsTitle: 'Missions du jour',
@@ -2023,6 +2312,18 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     advToastWorldSkin: 'Nouveau style 1930s !',
     advToastWorldMap: 'Nouveau lieu débloqué !',
     skinAdvLockedTitle: (name, w) => `${name} — termine le Monde ${w} en Aventure`,
+    skinAchLockedTitle: (name, req) => `${name} — ${req}`,
+    skinUnlockHowTitle: 'Comment débloquer',
+    skinUnlockCoinsRemaining: (have, cost) =>
+      `${have} / ${cost} pièces (il manque ${Math.max(0, cost - have)})`,
+    skinUnlockSeasonalNote: 'Disponible pendant l’événement de Noël.',
+    skinUnlockProgress: (current, goal) => `Progression : ${current}/${goal}`,
+    skinUnlockTagCoins: 'Pièces',
+    skinUnlockTagQuests: 'Missions',
+    skinUnlockTagAdventure: 'Aventure',
+    skinUnlockTagBossRush: 'Boss Rush',
+    skinUnlockTagAchievement: 'Succès',
+    skinUnlockTagSeasonal: 'Noël',
     mapAdvLockedTitle: (name, w) => `${name} — termine le Monde ${w} en Aventure`,
     gamepadHint: 'Manette / TV : D-Pad déplacer · A choisir · B retour · LB/RB mondes',
   },

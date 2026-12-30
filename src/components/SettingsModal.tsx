@@ -1,4 +1,4 @@
-import { Bug, Globe, Monitor, Sparkles, Gauge, Vibrate, X } from 'lucide-react';
+import { Bug, Globe, Monitor, Puzzle, Sparkles, Gauge, Vibrate, X } from 'lucide-react';
 import { LANGUAGE_OPTIONS, type TranslationStrings } from '../game/i18n';
 import type {
   BackdropMode,
@@ -14,6 +14,8 @@ interface SettingsModalProps {
   language: LanguageId;
   graphics: GraphicsSettings;
   showHaptics?: boolean;
+  modsCount?: number;
+  onOpenMods?: () => void;
   reportBugUrl?: string;
   onOpenExternalUrl?: (url: string) => void;
   onChangeLanguage: (lang: LanguageId) => void;
@@ -28,6 +30,8 @@ export function SettingsModal({
   language,
   graphics,
   showHaptics = false,
+  modsCount = 0,
+  onOpenMods,
   reportBugUrl,
   onOpenExternalUrl,
   onChangeLanguage,
@@ -200,9 +204,28 @@ export function SettingsModal({
         </div>
       )}
 
+      {/* Local Mods */}
+      {onOpenMods && (
+        <div className="pt-2 border-t border-[#263854]">
+          <button
+            type="button"
+            onClick={onOpenMods}
+            className="w-full py-2.5 px-3 rounded-lg bg-[#17253b] hover:bg-[#1e304c] border border-[#263854] hover:border-amber-400/60 text-amber-200 text-xs font-medium transition-colors inline-flex items-center justify-between gap-2"
+          >
+            <span className="inline-flex items-center gap-2">
+              <Puzzle className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
+              <span>{t.modsBtnLabel}</span>
+            </span>
+            <span className="text-[11px] font-mono-tabular text-slate-400">
+              {modsCount}
+            </span>
+          </button>
+        </div>
+      )}
+
       {/* Report bug link */}
       {reportBugUrl && (
-        <div className="pt-2 border-t border-[#263854]">
+        <div className={onOpenMods ? 'pt-0' : 'pt-2 border-t border-[#263854]'}>
           <a
             href={reportBugUrl}
             target="_blank"
@@ -223,3 +246,4 @@ export function SettingsModal({
     </div>
   );
 }
+

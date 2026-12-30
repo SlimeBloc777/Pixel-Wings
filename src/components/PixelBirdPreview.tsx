@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { BIRD_SKIN_MAP } from '../game/constants';
 import { drawBirdSprite } from '../game/sprites';
-import type { BirdSkinId } from '../game/types';
+import type { BirdSkin, BirdSkinId } from '../game/types';
 
 interface PixelBirdPreviewProps {
   skinId: BirdSkinId;
+  skinOverride?: BirdSkin;
   scale?: number;
   animate?: boolean;
   className?: string;
@@ -12,6 +13,7 @@ interface PixelBirdPreviewProps {
 
 export function PixelBirdPreview({
   skinId,
+  skinOverride,
   scale = 2,
   animate = false,
   className = '',
@@ -30,7 +32,7 @@ export function PixelBirdPreview({
     canvas.height = h;
     ctx.imageSmoothingEnabled = false;
 
-    const skin = BIRD_SKIN_MAP[skinId];
+    const skin = skinOverride ?? BIRD_SKIN_MAP[skinId];
 
     const renderFrame = (frameIndex: number) => {
       ctx.clearRect(0, 0, w, h);
@@ -50,7 +52,7 @@ export function PixelBirdPreview({
     }, 170);
 
     return () => window.clearInterval(id);
-  }, [skinId, scale, animate]);
+  }, [skinId, skinOverride, scale, animate]);
 
   return (
     <canvas

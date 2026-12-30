@@ -54,9 +54,12 @@ import { TRANSLATIONS } from './i18n';
 import { drawBirdSprite, drawBossSprite, drawCoinSprite, drawPowerUpSprite } from './sprites';
 import { DEFAULT_GRAPHICS } from './storage';
 import { BATTLE_MAX_LIVES } from './multiplayer';
+import { DEFAULT_PHYSICS_MULTIPLIERS, type ModPhysicsTweaks } from './mods';
 import type {
   AdventureLevelDef,
+  BirdSkin,
   BirdSkinId,
+  GameMapDef,
   GameResult,
   GameState,
   GraphicsSettings,
@@ -246,6 +249,13 @@ function lerpRGB(c1: RGB, c2: RGB, t: number): string {
   const g = Math.round(lerp(c1.g, c2.g, t));
   const b = Math.round(lerp(c1.b, c2.b, t));
   return `rgb(${r}, ${g}, ${b})`;
+}
+
+function hexToRgbTuple(hex: string): RGB {
+  const clean = hex.replace('#', '');
+  const n = parseInt(clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean, 16);
+  if (!Number.isFinite(n)) return { r: 78, g: 192, b: 202 };
+  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
 }
 
 const SKY_PALETTES = {
@@ -525,6 +535,9 @@ export class PixelWingEngine {
   private gameState: GameState = 'TITLE_MENU';
   private skinId: BirdSkinId = 'classic';
   private mapId: MapId = 'default';
+  private modSkinOverride: BirdSkin | null = null;
+  private modMapOverride: GameMapDef | null = null;
+  private modPhysics: Required<ModPhysicsTweaks> = { ...DEFAULT_PHYSICS_MULTIPLIERS };
   private bestScore = 0;
 
   // Bird state
@@ -609,7 +622,9 @@ export class PixelWingEngine {
   private bossAttackTimer = 1.6;
   private bossTelegraphTimer = 0;
   private bossActivePattern: BossAttackKind = 'volley';
+  private bossLastPattern: BossAttackKind | null = null;
   private bossTelegraphLanes: number[] = [];
+  private bossTelegraphColumns: number[] = [];
   private bossLaserSpawnTimer = 2.4;
   private bossShieldSpawnTimer = 9.0;
   private bossPlayerHearts = BOSS_PLAYER_MAX_HEARTS;
@@ -819,10 +834,32 @@ export class PixelWingEngine {
     this.skinId = skinId;
   }
 
+  public setModSkin(skin: BirdSkin | null) {
+    this.modSkinOverride = skin;
+    this.render();
+  }
+
   public setMap(mapId: MapId) {
-    if (this.mapId === mapId) return;
+    if (this.mapId === mapId && !this.modMapOverride) return;
     this.mapId = mapId;
     this.render();
+  }
+
+  public setModMap(map: GameMapDef | null) {
+    this.modMapOverride = map;
+    this.render();
+  }
+
+  public setModPhysics(tweaks: Required<ModPhysicsTweaks> | null) {
+    this.modPhysics = tweaks ? { ...tweaks } : { ...DEFAULT_PHYSICS_MULTIPLIERS };
+  }
+
+  private getActivePhysics(): Required<ModPhysicsTweaks> {
+    // Keep competitive modes (Adventure, Bosses, LAN/Multiplayer) strictly vanilla.
+    if (this.adventureLevel || this.bossActive || this.matchSeed !== null || this.mpMode === 'race') {
+      return DEFAULT_PHYSICS_MULTIPLIERS;
+    }
+    return this.modPhysics;
   }
 
   public setBestScore(best: number) {
@@ -1337,6 +1374,8 @@ export class PixelWingEngine {
       this.bossAttackTimer = 1.65;
       this.bossTelegraphTimer = 0;
       this.bossTelegraphLanes = [];
+      this.bossTelegraphColumns = [];
+      this.bossLastPattern = null;
       this.bossLaserSpawnTimer = 2.1;
       this.bossShieldSpawnTimer = 9.5;
       this.bossPillarSpawnTimer = 2.2;
@@ -1538,7 +1577,8 @@ export class PixelWingEngine {
 
   private doFlap() {
     const slowFactor = this.slowmoTime > 0 ? 0.88 : 1;
-    this.birdVy = FLAP_VELOCITY * slowFactor;
+    const phys = this.getActivePhysics();
+    this.birdVy = FLAP_VELOCITY * slowFactor * phys.flapScale;
     this.wingTimer = 0.22;
     arcadeAudio.flap();
 
@@ -1586,12 +1626,14 @@ export class PixelWingEngine {
     }
     const raw = Math.min(MAX_SPEED, BASE_SPEED + this.getSpeedLevel() * SPEED_STEP_PER_LEVEL);
     const scaled = this.slowmoTime > 0 ? raw * SLOWMO_SPEED_FACTOR : raw;
-    return scaled * respawnScale;
+    return scaled * respawnScale * this.getActivePhysics().speedScale;
   }
 
   private getCurrentGap(): number {
     if (this.adventureLevel) return this.adventureLevel.gapHeight;
-    return Math.max(MIN_GAP, BASE_GAP - this.getSpeedLevel() * GAP_REDUCTION_PER_LEVEL);
+    const raw = Math.max(MIN_GAP, BASE_GAP - this.getSpeedLevel() * GAP_REDUCTION_PER_LEVEL);
+    const phys = this.getActivePhysics();
+    return Math.round(Math.max(84, Math.min(240, raw * phys.gapScale)));
   }
 
   private getAdventureGoalCurrent(): number {
@@ -2096,8 +2138,10 @@ export class PixelWingEngine {
       this.birdAngle = lerp(this.birdAngle, 0, 1 - Math.exp(-12 * dt));
       this.wingTimer = 0.25;
     } else {
-      const gravityScale = this.slowmoTime > 0 ? SLOWMO_GRAVITY_FACTOR : 1;
-      this.birdVy = Math.min(MAX_FALL_SPEED, this.birdVy + GRAVITY * gravityScale * dt);
+      const phys = this.getActivePhysics();
+      const gravityScale = (this.slowmoTime > 0 ? SLOWMO_GRAVITY_FACTOR : 1) * phys.gravityScale;
+      const maxFall = MAX_FALL_SPEED * phys.maxFallScale;
+      this.birdVy = Math.min(maxFall, this.birdVy + GRAVITY * gravityScale * dt);
       this.birdY += this.birdVy * dt;
 
       const targetAngle =
@@ -2468,6 +2512,8 @@ export class PixelWingEngine {
     this.bossEscorts = [];
     this.bossTelegraphTimer = 0;
     this.bossTelegraphLanes = [];
+    this.bossTelegraphColumns = [];
+    this.bossLastPattern = null;
     this.powerUps = [];
     this.coins += this.bossDef?.rewardCoins ?? 20;
     arcadeAudio.bossDefeat();
@@ -2657,27 +2703,58 @@ export class PixelWingEngine {
       }
     }
 
-    // Telegraph & execute attack pattern
+    // Telegraph & execute attack pattern (avoid repeats & escalate gently in Phase 2)
+    const enraged = this.bossHp <= Math.ceil(this.bossMaxHp * 0.5);
     if (this.bossTelegraphTimer > 0) {
       this.bossTelegraphTimer = Math.max(0, this.bossTelegraphTimer - dt);
       if (this.bossTelegraphTimer === 0) {
-        this.executeBossAttack(def);
+        this.executeBossAttack(def, enraged);
+        this.bossTelegraphColumns = [];
       }
     } else {
       this.bossAttackTimer -= dt;
       if (this.bossAttackTimer <= 0) {
-        const pat = def.patterns[Math.floor(Math.random() * def.patterns.length)];
+        const pool =
+          def.patterns.length > 1 && this.bossLastPattern
+            ? def.patterns.filter((p) => p !== this.bossLastPattern)
+            : def.patterns;
+        const pat = pool[Math.floor(Math.random() * pool.length)];
+        this.bossLastPattern = pat;
         this.bossActivePattern = pat;
-        this.bossTelegraphTimer = def.telegraphDuration;
-        this.bossAttackTimer = def.attackInterval;
-        // Precompute telegraph lanes (always leaves safe gaps!)
+        this.bossTelegraphTimer = enraged
+          ? Math.max(0.46, def.telegraphDuration * 0.92)
+          : def.telegraphDuration;
+        this.bossAttackTimer = enraged
+          ? Math.max(1.55, def.attackInterval * 0.84)
+          : def.attackInterval;
+        this.bossTelegraphColumns = [];
+        // Precompute telegraph lanes / sky columns (always leaves clear safe corridors!)
         if (pat === 'lanes_beam') {
-          const allLanes = [80, 175, 270, 360];
+          const allLanes = [82, 174, 268, 358];
           const chosenIdx = Math.floor(Math.random() * allLanes.length);
-          this.bossTelegraphLanes = [
-            allLanes[chosenIdx],
-            allLanes[(chosenIdx + 2) % allLanes.length],
-          ];
+          this.bossTelegraphLanes = enraged
+            ? [
+                allLanes[chosenIdx],
+                allLanes[(chosenIdx + 2) % allLanes.length],
+              ]
+            : [
+                allLanes[chosenIdx],
+                allLanes[(chosenIdx + 2) % allLanes.length],
+              ];
+        } else if (pat === 'sweeping_laser') {
+          const topSweep = Math.random() < 0.5;
+          this.bossTelegraphLanes = topSweep ? [92, 152, 212] : [228, 288, 348];
+        } else if (pat === 'cross_barrage') {
+          this.bossTelegraphLanes = [108, 326];
+        } else if (pat === 'meteor_rain') {
+          const count = enraged ? 4 : 3;
+          const minX = Math.max(96, this.birdX - 10);
+          const maxX = Math.max(minX + 120, this.bossX - 75);
+          const step = (maxX - minX) / count;
+          for (let m = 0; m < count; m++) {
+            this.bossTelegraphColumns.push(Math.round(minX + step * (m + 0.5)));
+          }
+          this.bossTelegraphLanes = [];
         } else {
           this.bossTelegraphLanes = [Math.max(76, Math.min(PLAY_HEIGHT - 86, this.bossY))];
         }
@@ -2711,10 +2788,10 @@ export class PixelWingEngine {
     }
   }
 
-  private executeBossAttack(def: BossDef) {
+  private executeBossAttack(def: BossDef, enraged = false) {
     const pat = this.bossActivePattern;
-    const spd = def.projectileSpeed;
-    const pColor = def.eyeColor;
+    const spd = def.projectileSpeed * (enraged ? 1.12 : 1);
+    const pColor = enraged ? '#fb7185' : def.eyeColor;
     const core = '#ffffff';
 
     if (pat === 'lanes_beam') {
@@ -2727,8 +2804,8 @@ export class PixelWingEngine {
           color: pColor,
           coreColor: core,
           width: 12,
-          life: 0.42,
-          maxLife: 0.42,
+          life: 0.44,
+          maxLife: 0.44,
         });
         if (this.invulnTimer <= 0 && Math.abs(this.birdY - ly) < 16) {
           if (this.shieldStack.length > 0) this.triggerShieldBreak();
@@ -2736,6 +2813,91 @@ export class PixelWingEngine {
         }
       }
       arcadeAudio.laserFire();
+      return;
+    }
+
+    if (pat === 'sweeping_laser') {
+      // Three-band beam sweep leaving an unmistakable safe half of the arena
+      this.bossTelegraphLanes.forEach((ly, i) => {
+        this.activeBeams.push({
+          x1: this.bossX - 22,
+          y1: ly,
+          x2: -10,
+          y2: ly + (i - 1) * 14,
+          color: '#38bdf8',
+          coreColor: '#ffffff',
+          width: 10,
+          life: 0.5,
+          maxLife: 0.5,
+        });
+        if (this.invulnTimer <= 0 && Math.abs(this.birdY - ly) < 18) {
+          if (this.shieldStack.length > 0) this.triggerShieldBreak();
+          else this.damageBossPlayer();
+        }
+      });
+      arcadeAudio.laserFire();
+      return;
+    }
+
+    if (pat === 'meteor_rain') {
+      const cols = this.bossTelegraphColumns.length > 0
+        ? this.bossTelegraphColumns
+        : [this.birdX + 36, this.birdX + 140];
+      cols.forEach((cx, i) => {
+        this.bossProjectiles.push({
+          x: cx,
+          y: -18 - i * 32,
+          baseY: -18,
+          vx: -28,
+          vy: Math.max(195, spd * 0.9),
+          r: 12,
+          color: def.accentColor,
+          core,
+          age: 0,
+        });
+      });
+      return;
+    }
+
+    if (pat === 'spiral_ring') {
+      const count = enraged ? 6 : 5;
+      for (let i = 0; i < count; i++) {
+        const ang = -0.52 + (i / (count - 1)) * 1.04;
+        this.bossProjectiles.push({
+          x: this.bossX - 24,
+          y: this.bossY,
+          baseY: this.bossY,
+          vx: -Math.cos(ang) * spd * 0.88,
+          vy: Math.sin(ang) * spd * 0.82,
+          r: 9,
+          color: def.glowColor,
+          core,
+          waveAmp: 24,
+          waveFreq: 4.5,
+          age: i * 0.25,
+        });
+      }
+      return;
+    }
+
+    if (pat === 'cross_barrage') {
+      const lanes = [92, 336];
+      const shots = enraged ? 3 : 2;
+      lanes.forEach((ly, li) => {
+        for (let s = 0; s < shots; s++) {
+          this.bossProjectiles.push({
+            x: this.bossX - 20 + s * 68,
+            y: ly,
+            baseY: ly,
+            vx: -spd * 0.96,
+            vy: li === 0 ? 18 : -18,
+            r: 10,
+            color: pColor,
+            core,
+            age: 0,
+          });
+        }
+      });
       return;
     }
 
@@ -2760,7 +2922,7 @@ export class PixelWingEngine {
     }
 
     if (pat === 'wave_orbs') {
-      const count = def.world >= 6 ? 3 : 2;
+      const count = def.world >= 6 || enraged ? 3 : 2;
       for (let i = 0; i < count; i++) {
         const y0 = 110 + i * 115;
         this.bossProjectiles.push({
@@ -2781,7 +2943,7 @@ export class PixelWingEngine {
     }
 
     // burst_spread
-    const spreadAngles = def.world >= 7 ? [-0.36, -0.14, 0.14, 0.36] : [-0.32, 0, 0.32];
+    const spreadAngles = def.world >= 7 || enraged ? [-0.38, -0.14, 0.14, 0.38] : [-0.32, 0, 0.32];
     for (const ang of spreadAngles) {
       this.bossProjectiles.push({
         x: this.bossX - 24,
@@ -3017,6 +3179,14 @@ export class PixelWingEngine {
     let skyTop = lerpRGB(fromP.top, toP.top, skyInfo.t);
     let skyMid = lerpRGB(fromP.mid, toP.mid, skyInfo.t);
     let skyHorizon = lerpRGB(fromP.horizon, toP.horizon, skyInfo.t);
+    // Apply local mod map sky theme when active (outside Boss Rush transitions)
+    if (this.modMapOverride && !this.bossActive) {
+      const nightDim = skyInfo.nightFactor * 0.45;
+      const darkBase: RGB = { r: 10, g: 14, b: 28 };
+      skyTop = lerpRGB(hexToRgbTuple(this.modMapOverride.skyPreviewTop), darkBase, nightDim);
+      skyMid = lerpRGB(hexToRgbTuple(this.modMapOverride.horizonColor), darkBase, nightDim);
+      skyHorizon = lerpRGB(hexToRgbTuple(this.modMapOverride.skyPreviewBottom), darkBase, nightDim);
+    }
     // Smooth biome color cross-fade during Boss Rush zone transitions
     if (this.bossActive && this.bossTransitionTimer > 0) {
       const tr = 1 - Math.max(0, Math.min(1, this.bossTransitionTimer / 2.2));
@@ -3273,14 +3443,38 @@ export class PixelWingEngine {
       if (this.bossTelegraphTimer > 0) {
         const blink = Math.floor(this.elapsed * 18) % 2 === 0;
         ctx.save();
-        ctx.strokeStyle = blink ? '#f43f5e' : '#fde047';
-        ctx.lineWidth = this.bossActivePattern === 'lanes_beam' ? 4 : 2.5;
+        ctx.strokeStyle =
+          this.bossActivePattern === 'sweeping_laser'
+            ? blink
+              ? '#38bdf8'
+              : '#e0f2fe'
+            : blink
+              ? '#f43f5e'
+              : '#fde047';
+        ctx.lineWidth =
+          this.bossActivePattern === 'lanes_beam' || this.bossActivePattern === 'sweeping_laser'
+            ? 4
+            : 2.5;
         ctx.setLineDash([10, 6]);
         for (const ly of this.bossTelegraphLanes) {
           ctx.beginPath();
           ctx.moveTo(this.bossX - bossPixelSize * 5, ly);
           ctx.lineTo(0, ly);
           ctx.stroke();
+        }
+        // Vertical meteor rain warning lines & sky indicators
+        for (const cx of this.bossTelegraphColumns) {
+          ctx.strokeStyle = blink ? '#fb923c' : '#fde047';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(cx, -this.viewOffsetY);
+          ctx.lineTo(cx, PLAY_HEIGHT);
+          ctx.stroke();
+          ctx.fillStyle = blink ? '#ef4444' : '#fde047';
+          ctx.fillRect(cx - 8, 8, 16, 12);
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(cx - 2, 10, 4, 6);
+          ctx.fillRect(cx - 2, 17, 4, 2);
         }
         ctx.setLineDash([]);
         ctx.restore();
@@ -3343,6 +3537,7 @@ export class PixelWingEngine {
         this.bossHurtFlash > 0,
         def,
         bossPixelSize,
+        this.bossHp <= Math.ceil(this.bossMaxHp * 0.5),
       );
     }
 
@@ -3497,7 +3692,7 @@ export class PixelWingEngine {
       }
       ctx.translate(Math.round(this.birdX), Math.round(this.birdY));
       ctx.rotate(this.birdAngle);
-      drawBirdSprite(ctx, frame, BIRD_SKIN_MAP[this.skinId], 2);
+      drawBirdSprite(ctx, frame, this.modSkinOverride ?? BIRD_SKIN_MAP[this.skinId], 2);
       ctx.restore();
     }
 
@@ -3948,6 +4143,15 @@ export class PixelWingEngine {
   }
 
   private getPipePalette(nightFactor: number) {
+    if (this.modMapOverride && !this.bossActive) {
+      return {
+        outline: '#0f172a',
+        base: this.modMapOverride.pipeBase,
+        light: this.modMapOverride.pipeLight,
+        dark: this.modMapOverride.pipeBase,
+        accent: this.modMapOverride.accentColor,
+      };
+    }
     if (this.mapId === 'city') {
       return {
         outline: '#0f172a',
@@ -4151,7 +4355,15 @@ export class PixelWingEngine {
     let shade = '#c4ba72';
     let speck = '#cfc77f';
 
-    if (this.mapId === 'city') {
+    if (this.modMapOverride && !this.bossActive) {
+      border = '#0f172a';
+      top = this.modMapOverride.groundTop;
+      highlight = this.modMapOverride.accentColor;
+      stripe = this.modMapOverride.pipeBase;
+      body = this.modMapOverride.groundBody;
+      shade = '#0b1220';
+      speck = this.modMapOverride.pipeLight;
+    } else if (this.mapId === 'city') {
       border = '#0f172a';
       top = '#94a3b8';
       highlight = '#cbd5e1';

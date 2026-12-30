@@ -45,12 +45,17 @@ import { GameHud } from './components/GameHud';
 import { LanModal } from './components/LanModal';
 import { LeaderboardPanel } from './components/LeaderboardPanel';
 import { MedalBadge } from './components/MedalBadge';
+import { ModsModal } from './components/ModsModal';
 import { PartyModeModal } from './components/PartyModeModal';
 import { SettingsModal } from './components/SettingsModal';
 import { SkinSelector } from './components/SkinSelector';
 import { ToastStack } from './components/ToastStack';
 import { auth, googleProvider, testConnection } from './firebase';
-import { ACHIEVEMENTS, evaluateNewAchievements } from './game/achievements';
+import {
+  ACHIEVEMENTS,
+  evaluateNewAchievements,
+  getUnlockedAchievementSkins,
+} from './game/achievements';
 import {
   ADVENTURE_TOTAL_LEVELS,
   ADVENTURE_UNLOCKED_ONLY_MAPS,
@@ -58,6 +63,7 @@ import {
   getAdventureLevel,
   getAdventureUnlockedMaps,
   getAdventureUnlockedSkins,
+  getDefeatedBossCount,
   getTotalAdventureStars,
   getUnlockedAdventureLevelIndices,
   mergeAdventureStates,
@@ -105,6 +111,20 @@ import {
   stepBotFlight,
   type BotRuntimeState,
 } from './game/multiplayer';
+import {
+  getActiveModMap,
+  getActiveModSkin,
+  getEnabledModMaps,
+  getEnabledModSkins,
+  getEffectivePhysicsMultipliers,
+  hasActivePhysicsMods,
+  loadModStore,
+  MAX_MODS,
+  saveModStore,
+  validateAndParseModJson,
+  type ModPack,
+  type ModStoreState,
+} from './game/mods';
 import { loadLocalSave, saveLocalSave } from './game/storage';
 import type {
   AchievementId,
@@ -169,14 +189,28 @@ function getNewlyUnlockedSkins(
   allowSeasonal: boolean,
   questUnlocked: BirdSkinId[] = [],
   adventureUnlocked: BirdSkinId[] = [],
+  achievementUnlocked: BirdSkinId[] = [],
 ): BirdSkinId[] {
-  const next = new Set<BirdSkinId>(['classic', ...current, ...questUnlocked, ...adventureUnlocked]);
+  const next = new Set<BirdSkinId>([
+    'classic',
+    ...current,
+    ...questUnlocked,
+    ...adventureUnlocked,
+    ...achievementUnlocked,
+  ]);
   for (const skin of BIRD_SKINS) {
-    if (skin.exclusiveSource === 'quests' || skin.exclusiveSource === 'adventure') continue;
+    if (
+      skin.exclusiveSource === 'quests' ||
+      skin.exclusiveSource === 'adventure' ||
+      skin.exclusiveSource === 'boss_rush' ||
+      skin.exclusiveSource === 'achievement'
+    ) {
+      continue;
+    }
     if (skin.seasonal && !allowSeasonal) continue;
     if (totalCoins >= skin.cost) next.add(skin.id);
   }
-  return Array.from(next).slice(0, 14);
+  return Array.from(next).slice(0, 21);
 }
 
 function getNewlyUnlockedMaps(
@@ -192,7 +226,7 @@ function getNewlyUnlockedMaps(
   return Array.from(next).slice(0, 10);
 }
 
-const GITHUB_RELEASE_URL = 'https://github.com/SlimeBloc777/pixel-wing-game/releases/tag/Arcade';
+const GITHUB_RELEASE_URL = 'https://github.com/SlimeBloc777/pixel-wing-game/releases';
 const UPDATE_DISMISS_KEY = 'pixel_wing_dismissed_update_tag';
 
 interface AndroidUpdatePayload {
@@ -281,10 +315,17 @@ function PixelWingApp() {
 
   const [christmasActive] = useState<boolean>(() => isChristmasEventActive());
   const [localSave, setLocalSave] = useState<LocalSaveData>(() => loadLocalSave());
+  const [modStore, setModStore] = useState<ModStoreState>(() => loadModStore());
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [lastResult, setLastResult] = useState<GameResult | null>(null);
   const [syncMessageKey, setSyncMessageKey] = useState<
-    'none' | 'saving' | 'published' | 'savedAccount' | 'localFallback' | 'signInPrompt'
+    | 'none'
+    | 'saving'
+    | 'published'
+    | 'savedAccount'
+    | 'localFallback'
+    | 'signInPrompt'
+    | 'modsLocalOnly'
   >('none');
 
   // Auth & Firestore state
@@ -295,6 +336,8 @@ function PixelWingApp() {
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [cloudReadOnly, setCloudReadOnly] = useState(false);
+  const [cloudSyncBusy, setCloudSyncBusy] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
 
   // Leaderboard state
@@ -304,7 +347,16 @@ function PixelWingApp() {
 
   // Modals (accessible from TITLE_MENU, PAUSED & GAME_OVER)
   const [activeModal, setActiveModal] = useState<
-    'none' | 'leaderboard' | 'skins' | 'settings' | 'achievements' | 'lan' | 'quests' | 'adventure' | 'party'
+    | 'none'
+    | 'leaderboard'
+    | 'skins'
+    | 'settings'
+    | 'mods'
+    | 'achievements'
+    | 'lan'
+    | 'quests'
+    | 'adventure'
+    | 'party'
   >('none');
   const [lastActiveMode, setLastActiveMode] = useState<string>('title');
   const [activeAdventureWorld, setActiveAdventureWorld] = useState<number>(1);
@@ -395,6 +447,12 @@ function PixelWingApp() {
   useEffect(() => {
     localBotModeRef.current = localBotMode;
   }, [localBotMode]);
+
+  const modStoreRef = useRef(modStore);
+  useEffect(() => {
+    modStoreRef.current = modStore;
+    saveModStore(modStore);
+  }, [modStore]);
 
   const activeModalRef = useRef(activeModal);
   useEffect(() => {
@@ -520,12 +578,14 @@ function PixelWingApp() {
       const mergedAdv = mergeAdventureStates(draft.adventure, profile?.adventure);
       const advSkins = getAdventureUnlockedSkins(mergedAdv);
       const advMaps = getAdventureUnlockedMaps(mergedAdv);
-      const unlockedSkins = getNewlyUnlockedSkins(
+      const achSkinsBefore = getUnlockedAchievementSkins(draft.unlockedAchievements, mergedAdv);
+      const unlockedSkinsBefore = getNewlyUnlockedSkins(
         [...draft.unlockedSkins, ...(profile?.unlockedSkins ?? [])],
         totalCoins,
         christmasActive,
         questSkins,
         advSkins,
+        achSkinsBefore,
       );
       const unlockedMaps = getNewlyUnlockedMaps(
         [...draft.unlockedMaps, ...(profile?.unlockedMaps ?? [])],
@@ -536,14 +596,25 @@ function PixelWingApp() {
         bestScore,
         totalCoins,
         gamesPlayed,
-        unlockedSkins,
+        unlockedSkins: unlockedSkinsBefore,
         stats: draft.achievementStats,
         christmasActive,
+        adventure: mergedAdv,
+        unlockedAchievements: draft.unlockedAchievements,
       });
       const finalUnlocked: AchievementId[] =
         newly.length > 0
           ? Array.from(new Set<AchievementId>([...draft.unlockedAchievements, ...newly]))
           : draft.unlockedAchievements;
+      const achSkinsAfter = getUnlockedAchievementSkins(finalUnlocked, mergedAdv);
+      const unlockedSkins = getNewlyUnlockedSkins(
+        unlockedSkinsBefore,
+        totalCoins,
+        christmasActive,
+        questSkins,
+        advSkins,
+        achSkinsAfter,
+      );
       const finalSave: LocalSaveData = {
         ...draft,
         unlockedSkins,
@@ -555,12 +626,17 @@ function PixelWingApp() {
       saveLocalSave(finalSave);
 
       if (newly.length > 0) {
-        arcadeAudio.achievement();
         const dict = TRANSLATIONS[finalSave.language];
+        const unlockedMaster = newly.includes('all_achievements');
+        if (unlockedMaster) {
+          arcadeAudio.newRecord();
+        } else {
+          arcadeAudio.achievement();
+        }
         for (const id of newly) {
           pushToast({
             kind: 'achievement',
-            title: dict.achUnlockedToast,
+            title: id === 'all_achievements' ? dict.achMasterToast : dict.achUnlockedToast,
             subtitle: dict.achNames[id].title,
           });
         }
@@ -625,6 +701,7 @@ function PixelWingApp() {
     christmasActive,
     getUnlockedQuestSkins(effectiveDailyQuests),
     getAdventureUnlockedSkins(effectiveAdventure),
+    getUnlockedAchievementSkins(localSave.unlockedAchievements, effectiveAdventure),
   );
   const effectiveSelectedSkin = userProfile?.selectedSkin ?? localSave.selectedSkin;
   const effectiveUnlockedMaps = getNewlyUnlockedMaps(
@@ -653,7 +730,9 @@ function PixelWingApp() {
             ? t.syncLocalFallback
             : syncMessageKey === 'signInPrompt'
               ? t.syncSignInPrompt
-              : '';
+              : syncMessageKey === 'modsLocalOnly'
+                ? t.modsRankingPausedNote
+                : '';
 
   const loadLeaderboard = useCallback(async () => {
     setLbLoading(true);
@@ -737,6 +816,7 @@ function PixelWingApp() {
             christmasActive,
             getUnlockedQuestSkins(mergedQuests),
             getAdventureUnlockedSkins(mergedAdv),
+            getUnlockedAchievementSkins(prev.unlockedAchievements, mergedAdv),
           ),
           selectedSkin: profile.selectedSkin,
           unlockedMaps: getNewlyUnlockedMaps(
@@ -779,7 +859,8 @@ function PixelWingApp() {
             return;
           }
         }
-        const { profile } = await syncUserOnSignIn(user, localSaveRef.current);
+        const { profile, syncStatus } = await syncUserOnSignIn(user, localSaveRef.current);
+        setCloudReadOnly(syncStatus === 'read_only');
         applySyncedProfile(profile);
         setAuthError(null);
       } finally {
@@ -796,6 +877,7 @@ function PixelWingApp() {
       setAuthReady(true);
       if (!user) {
         setUserProfile(null);
+        setCloudReadOnly(false);
         setAuthStage('guest');
         return;
       }
@@ -888,12 +970,19 @@ function PixelWingApp() {
         const updatedLocalSave = updateAchievementsAndSave((prevLocal) => {
           const nextCoinsLocal = prevLocal.totalCoins + bonusCoins;
           const nextGamesLocal = prevLocal.gamesPlayed + 1;
+          const defeatedCount = getDefeatedBossCount(nextAdvState);
+          const prevStats = prevLocal.achievementStats;
           return {
             save: {
               ...prevLocal,
               totalCoins: nextCoinsLocal,
               gamesPlayed: nextGamesLocal,
               adventure: nextAdvState,
+              achievementStats: {
+                ...prevStats,
+                bossesDefeated: Math.max(prevStats.bossesDefeated, defeatedCount),
+                bossRushBest: Math.max(prevStats.bossRushBest, nextAdvState.bossRushBest ?? 0),
+              },
             },
           };
         });
@@ -973,6 +1062,7 @@ function PixelWingApp() {
             christmasActive,
             getUnlockedQuestSkins(prevLocal.dailyQuests),
             getAdventureUnlockedSkins(nextAdvState),
+            getUnlockedAchievementSkins(prevLocal.unlockedAchievements, nextAdvState),
           );
           const nextUnlockedMaps = getNewlyUnlockedMaps(
             prevLocal.unlockedMaps,
@@ -1043,10 +1133,17 @@ function PixelWingApp() {
       } | null = null;
       let latestQuests = localSaveRef.current.dailyQuests;
 
+      const physicsModsActive = hasActivePhysicsMods(modStoreRef.current);
+      const isCompetitiveRun = Boolean(
+        result.race || localBotMatchActiveRef.current || activeRoomSourceRef.current,
+      );
+      const skipCloudForPhysicsMod = physicsModsActive && !isCompetitiveRun;
+
       const updatedLocalSave = updateAchievementsAndSave((prevLocal) => {
-        const nextBestLocal = result.race
-          ? prevLocal.bestScore
-          : Math.max(prevLocal.bestScore, result.score);
+        const nextBestLocal =
+          result.race || skipCloudForPhysicsMod
+            ? prevLocal.bestScore
+            : Math.max(prevLocal.bestScore, result.score);
         const nextCoinsLocal = prevLocal.totalCoins + result.coins;
         const nextGamesLocal = prevLocal.gamesPlayed + 1;
         const runDeltas: QuestProgressDelta[] = [
@@ -1071,9 +1168,11 @@ function PixelWingApp() {
           christmasActive,
           getUnlockedQuestSkins(qRes.nextState),
           getAdventureUnlockedSkins(prevLocal.adventure),
+          getUnlockedAchievementSkins(prevLocal.unlockedAchievements, prevLocal.adventure),
         );
         const prevStats = prevLocal.achievementStats;
         const brokeRecord = prevLocal.bestScore > 0 && result.score > prevLocal.bestScore;
+        const wonRace = Boolean(result.race && result.race.finished && result.race.position === 1);
         const nextStats: AchievementStats = {
           ...prevStats,
           bestCoinsRun: Math.max(prevStats.bestCoinsRun, result.coins),
@@ -1083,6 +1182,8 @@ function PixelWingApp() {
           xmasBestScore: christmasActive
             ? Math.max(prevStats.xmasBestScore, result.score)
             : prevStats.xmasBestScore,
+          raceGames: prevStats.raceGames + (result.race ? 1 : 0),
+          raceWins: prevStats.raceWins + (wonRace ? 1 : 0),
         };
         engineRef.current?.setBestScore(nextBestLocal);
         return {
@@ -1107,6 +1208,11 @@ function PixelWingApp() {
         notifyQuestEvents(ev.newlyCompletedIds, ev.newlyUnlockedSkins, ev.lang);
       }
 
+      if (skipCloudForPhysicsMod) {
+        setSyncMessageKey('modsLocalOnly');
+        return;
+      }
+
       const user = authUserRef.current;
       const profile = userProfileRef.current;
       if (user && profile) {
@@ -1118,6 +1224,10 @@ function PixelWingApp() {
             christmasActive,
             getUnlockedQuestSkins(latestQuests),
             getAdventureUnlockedSkins(updatedLocalSave.adventure),
+            getUnlockedAchievementSkins(
+              updatedLocalSave.unlockedAchievements,
+              updatedLocalSave.adventure,
+            ),
           );
           const { profile: updatedProfile, updatedLeaderboard } = await recordRunToCloud(
             user,
@@ -1480,6 +1590,8 @@ function PixelWingApp() {
                   snowballsCollected: s.snowballsCollected + (type === 'snowball' ? 1 : 0),
                   doubleSnowShields:
                     s.doubleSnowShields + (type === 'snowball' && shieldCharges >= 2 ? 1 : 0),
+                  laserHits: s.laserHits + (type === 'laser' ? 1 : 0),
+                  turboUses: s.turboUses + (type === 'turbo' ? 1 : 0),
                 },
                 dailyQuests: qRes.nextState,
               },
@@ -1536,6 +1648,9 @@ function PixelWingApp() {
 
     engine.setSkin(effectiveSelectedSkin);
     engine.setMap(effectiveSelectedMap);
+    engine.setModSkin(getActiveModSkin(modStoreRef.current));
+    engine.setModMap(getActiveModMap(modStoreRef.current));
+    engine.setModPhysics(getEffectivePhysicsMultipliers(modStoreRef.current));
     engine.setBestScore(effectiveBestScore);
     engine.setGraphics(localSaveRef.current.graphics);
     engine.setLanguage(localSaveRef.current.language);
@@ -1578,6 +1693,12 @@ function PixelWingApp() {
   useEffect(() => {
     engineRef.current?.setMap(effectiveSelectedMap);
   }, [effectiveSelectedMap]);
+
+  useEffect(() => {
+    engineRef.current?.setModSkin(getActiveModSkin(modStore));
+    engineRef.current?.setModMap(getActiveModMap(modStore));
+    engineRef.current?.setModPhysics(getEffectivePhysicsMultipliers(modStore));
+  }, [modStore]);
 
   useEffect(() => {
     engineRef.current?.setBestScore(effectiveBestScore);
@@ -1944,7 +2065,12 @@ function PixelWingApp() {
     try {
       const safeName = sanitizeDisplayName(cleaned);
       await updateProfile(auth.currentUser, { displayName: safeName });
-      const { profile } = await syncUserOnSignIn(auth.currentUser, localSaveRef.current, safeName);
+      const { profile, syncStatus } = await syncUserOnSignIn(
+        auth.currentUser,
+        localSaveRef.current,
+        safeName,
+      );
+      setCloudReadOnly(syncStatus === 'read_only');
       applySyncedProfile(profile);
       arcadeAudio.click();
     } catch (err) {
@@ -1954,8 +2080,26 @@ function PixelWingApp() {
     }
   };
 
+  const handleRetryCloudSync = async () => {
+    const user = authUserRef.current ?? auth.currentUser;
+    if (!user || cloudSyncBusy) return;
+    setCloudSyncBusy(true);
+    try {
+      const { profile, syncStatus } = await syncUserOnSignIn(user, localSaveRef.current);
+      setCloudReadOnly(syncStatus === 'read_only');
+      applySyncedProfile(profile);
+      setAuthError(null);
+      arcadeAudio.click();
+    } catch (err) {
+      console.warn('Retry cloud sync failed:', err);
+    } finally {
+      setCloudSyncBusy(false);
+    }
+  };
+
   const handleSignOut = async () => {
     clearAuthMessages();
+    setCloudReadOnly(false);
     try {
       const androidBridge = (
         window as unknown as { PixelWingAndroid?: { signOutGoogle?: () => void } }
@@ -1983,7 +2127,7 @@ function PixelWingApp() {
   const handleSelectSkin = async (skinId: BirdSkinId) => {
     const skin = BIRD_SKINS.find((s) => s.id === skinId);
     if (!skin) return;
-    const isExclusive = skin.exclusiveSource === 'quests' || skin.exclusiveSource === 'adventure';
+    const isExclusive = Boolean(skin.exclusiveSource);
     const unlocked =
       effectiveUnlockedSkins.includes(skinId) ||
       (!isExclusive &&
@@ -1993,12 +2137,14 @@ function PixelWingApp() {
     if (!unlocked) return;
 
     arcadeAudio.click();
+    setModStore((prev) => (prev.activeModSkinKey ? { ...prev, activeModSkinKey: null } : prev));
     const nextUnlocked = getNewlyUnlockedSkins(
       effectiveUnlockedSkins,
       effectiveTotalCoins,
       christmasActive,
       getUnlockedQuestSkins(effectiveDailyQuests),
       getAdventureUnlockedSkins(effectiveAdventure),
+      getUnlockedAchievementSkins(localSave.unlockedAchievements, effectiveAdventure),
     );
     updateAchievementsAndSave((prev) => ({
       save: {
@@ -2119,6 +2265,7 @@ function PixelWingApp() {
     if (!effectiveUnlockedMaps.includes(mapId) && (isAdvOnly || effectiveTotalCoins < map.cost)) return;
 
     arcadeAudio.click();
+    setModStore((prev) => (prev.activeModMapKey ? { ...prev, activeModMapKey: null } : prev));
     const nextUnlockedMaps = getNewlyUnlockedMaps(
       effectiveUnlockedMaps,
       effectiveTotalCoins,
@@ -2131,6 +2278,7 @@ function PixelWingApp() {
         unlockedMaps: nextUnlockedMaps,
       },
     }));
+    engineRef.current?.setModMap(null);
     engineRef.current?.setMap(mapId);
 
     if (authUser && userProfile) {
@@ -2144,6 +2292,64 @@ function PixelWingApp() {
         console.error('Error updating map preference:', err);
       }
     }
+  };
+
+  const handleInstallMod = (mod: ModPack) => {
+    arcadeAudio.click();
+    setModStore((prev) => {
+      const existingIdx = prev.mods.findIndex((m) => m.id === mod.id);
+      if (existingIdx >= 0) {
+        const nextMods = [...prev.mods];
+        nextMods[existingIdx] = mod;
+        return { ...prev, mods: nextMods };
+      }
+      if (prev.mods.length >= MAX_MODS) return prev;
+      return { ...prev, mods: [...prev.mods, mod] };
+    });
+  };
+
+  const handleToggleMod = (modId: string) => {
+    arcadeAudio.click();
+    setModStore((prev) => {
+      const nextMods = prev.mods.map((m) =>
+        m.id === modId ? { ...m, enabled: !m.enabled } : m,
+      );
+      const toggled = nextMods.find((m) => m.id === modId);
+      const prefix = `${modId}::`;
+      return {
+        mods: nextMods,
+        activeModSkinKey:
+          toggled && !toggled.enabled && prev.activeModSkinKey?.startsWith(prefix)
+            ? null
+            : prev.activeModSkinKey,
+        activeModMapKey:
+          toggled && !toggled.enabled && prev.activeModMapKey?.startsWith(prefix)
+            ? null
+            : prev.activeModMapKey,
+      };
+    });
+  };
+
+  const handleDeleteMod = (modId: string) => {
+    arcadeAudio.click();
+    setModStore((prev) => {
+      const prefix = `${modId}::`;
+      return {
+        mods: prev.mods.filter((m) => m.id !== modId),
+        activeModSkinKey: prev.activeModSkinKey?.startsWith(prefix) ? null : prev.activeModSkinKey,
+        activeModMapKey: prev.activeModMapKey?.startsWith(prefix) ? null : prev.activeModMapKey,
+      };
+    });
+  };
+
+  const handleSelectModSkin = (key: string | null) => {
+    arcadeAudio.click();
+    setModStore((prev) => ({ ...prev, activeModSkinKey: key }));
+  };
+
+  const handleSelectModMap = (key: string | null) => {
+    arcadeAudio.click();
+    setModStore((prev) => ({ ...prev, activeModMapKey: key }));
   };
 
   const handleToggleMute = async () => {
@@ -2291,6 +2497,10 @@ function PixelWingApp() {
         save: {
           ...prev,
           totalCoins: prev.totalCoins + coins,
+          achievementStats: {
+            ...prev.achievementStats,
+            partyGames: prev.achievementStats.partyGames + 1,
+          },
         },
       }));
     },
@@ -3435,6 +3645,9 @@ function PixelWingApp() {
                 onSignOut={handleSignOut}
                 onUpdateDisplayName={handleUpdateDisplayName}
                 onCloseMobile={() => setActiveModal('none')}
+                cloudReadOnly={cloudReadOnly}
+                cloudSyncBusy={cloudSyncBusy}
+                onRetryCloudSync={handleRetryCloudSync}
               />
             ) : activeModal === 'adventure' ? (
               <AdventureModal
@@ -3466,6 +3679,8 @@ function PixelWingApp() {
                   unlockedSkins: effectiveUnlockedSkins,
                   stats: localSave.achievementStats,
                   christmasActive,
+                  adventure: effectiveAdventure,
+                  unlockedAchievements: localSave.unlockedAchievements,
                 }}
                 onClose={() => setActiveModal('none')}
               />
@@ -3531,6 +3746,8 @@ function PixelWingApp() {
                 language={language}
                 graphics={graphics}
                 showHaptics={false}
+                modsCount={modStore.mods.length}
+                onOpenMods={() => setActiveModal('mods')}
                 reportBugUrl={buildBugReportUrl(
                   getPixelWingAndroidBridge()?.getAppVersion?.() || APP_VERSION,
                   detectBugReportPlatform(),
@@ -3544,6 +3761,17 @@ function PixelWingApp() {
                 onChangeLanguage={handleChangeLanguage}
                 onChangeGraphics={handleChangeGraphics}
                 onClose={() => setActiveModal('none')}
+              />
+            ) : activeModal === 'mods' ? (
+              <ModsModal
+                t={t}
+                modStore={modStore}
+                onInstallMod={handleInstallMod}
+                onToggleMod={handleToggleMod}
+                onDeleteMod={handleDeleteMod}
+                onParseMod={validateAndParseModJson}
+                onCopySuccess={() => arcadeAudio.click()}
+                onClose={() => setActiveModal('settings')}
               />
             ) : (
               <div className="space-y-4 overflow-y-auto pr-0.5">
@@ -3586,8 +3814,19 @@ function PixelWingApp() {
                   unlockedMaps={effectiveUnlockedMaps}
                   totalCoins={effectiveTotalCoins}
                   christmasActive={christmasActive}
+                  bossRushBest={effectiveAdventure.bossRushBest ?? 0}
+                  bossesDefeated={getDefeatedBossCount(effectiveAdventure)}
+                  questsCompleted={effectiveDailyQuests.totalCompleted}
+                  questBestStreak={effectiveDailyQuests.bestStreak}
+                  raceWins={localSave.achievementStats.raceWins}
                   onSelectSkin={handleSelectSkin}
                   onSelectMap={handleSelectMap}
+                  modSkins={getEnabledModSkins(modStore)}
+                  activeModSkinKey={modStore.activeModSkinKey}
+                  onSelectModSkin={handleSelectModSkin}
+                  modMaps={getEnabledModMaps(modStore)}
+                  activeModMapKey={modStore.activeModMapKey}
+                  onSelectModMap={handleSelectModMap}
                 />
               </div>
             )}

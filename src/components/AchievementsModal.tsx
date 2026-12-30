@@ -5,6 +5,7 @@ import {
   Clock,
   Coins,
   Crown,
+  Flag,
   Flame,
   Gamepad2,
   Lock,
@@ -14,6 +15,7 @@ import {
   Shield,
   Snowflake,
   Star,
+  Swords,
   Trophy,
   X,
   Zap,
@@ -62,6 +64,10 @@ function renderIcon(icon: AchievementDef['icon'], unlocked: boolean, seasonal?: 
       return <Zap className={cls} aria-hidden="true" />;
     case 'snowflake':
       return <Snowflake className={cls} aria-hidden="true" />;
+    case 'swords':
+      return <Swords className={cls} aria-hidden="true" />;
+    case 'flag':
+      return <Flag className={cls} aria-hidden="true" />;
     default:
       return <Award className={cls} aria-hidden="true" />;
   }
@@ -77,6 +83,8 @@ export function AchievementsModal({
   const unlockedSet = new Set<AchievementId>(unlockedIds);
   const unlockedCount = ACHIEVEMENTS.filter((a) => unlockedSet.has(a.id)).length;
   const totalCount = ACHIEVEMENTS.length;
+  const generalCount = ACHIEVEMENTS.filter((a) => a.category === 'general').length;
+  const xmasCount = ACHIEVEMENTS.filter((a) => a.category === 'christmas').length;
   const pct = Math.round((unlockedCount / totalCount) * 100);
 
   const visible = ACHIEVEMENTS.filter((a) => {
@@ -120,8 +128,8 @@ export function AchievementsModal({
         {(
           [
             { id: 'all', label: `${t.achFilterAll} (${totalCount})` },
-            { id: 'general', label: `${t.achFilterGeneral} (18)` },
-            { id: 'christmas', label: `${t.achFilterChristmas} (6)` },
+            { id: 'general', label: `${t.achFilterGeneral} (${generalCount})` },
+            { id: 'christmas', label: `${t.achFilterChristmas} (${xmasCount})` },
           ] as const
         ).map((tab) => (
           <button
@@ -156,15 +164,23 @@ export function AchievementsModal({
             <div
               key={def.id}
               className={`py-2.5 flex items-center gap-3 ${
-                isUnlocked ? '' : 'opacity-80'
+                def.isMaster
+                  ? isUnlocked
+                    ? 'bg-amber-400/10 px-2 rounded-lg border border-amber-400/50 my-1'
+                    : 'bg-amber-500/5 px-2 rounded-lg border border-amber-500/20 my-1'
+                  : isUnlocked
+                    ? ''
+                    : 'opacity-80'
               }`}
             >
               <div
                 className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 ${
                   isUnlocked
-                    ? def.seasonal === 'christmas'
-                      ? 'bg-cyan-500/15 border-cyan-400/50'
-                      : 'bg-amber-400/15 border-amber-400/50'
+                    ? def.isMaster
+                      ? 'bg-amber-400/30 border-amber-300'
+                      : def.seasonal === 'christmas'
+                        ? 'bg-cyan-500/15 border-cyan-400/50'
+                        : 'bg-amber-400/15 border-amber-400/50'
                     : 'bg-[#0b1220] border-[#263854]'
                 }`}
               >
