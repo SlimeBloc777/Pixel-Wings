@@ -16,7 +16,9 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { VALID_MAP_IDS, VALID_SKIN_IDS } from '../game/constants';
+import { ARENA_MAX_LIVES, ARENA_MAX_PLAYERS, assignArenaTeams } from '../game/multiplayer';
 import type {
+  ArenaTeam,
   BirdSkinId,
   LanPlayerState,
   LanRoomSnapshot,
@@ -44,6 +46,7 @@ interface OutgoingState {
   score: number;
   alive: boolean;
   lives?: number;
+  team?: ArenaTeam;
   activePowerUp: PowerUpType | null;
   skinId: BirdSkinId;
   raceProgress?: number;
@@ -488,10 +491,15 @@ export class PixelWingLanClient {
         const seed = clampNum(d.seed, 1, 2147483647, 1);
         const hostId = String(d.hostId || '');
         const mapId = sanitizeMap(d.mapId);
+        const gameMode: MultiplayerMode =
+          d.gameMode === 'battle' || d.gameMode === 'race' || d.gameMode === 'arena'
+            ? d.gameMode
+            : 'classic';
         const nextRoom: LanRoomSnapshot = {
           code: roomCode,
           hostId,
           status,
+          gameMode,
           seed,
           mapId,
           players: this.room?.players ?? [],
@@ -537,6 +545,10 @@ export class PixelWingLanClient {
             angle: clampNum(data.angle, -2.5, 2.5, 0),
             score: Math.floor(clampNum(data.score, 0, 99999, 0)),
             alive: Boolean(data.alive),
+            ...(typeof data.lives === 'number' && Number.isFinite(data.lives)
+              ? { lives: Math.min(3, Math.max(0, Math.floor(data.lives))) }
+              : {}),
+            ...(data.team === 'blue' || data.team === 'red' ? { team: data.team } : {}),
             activePowerUp: sanitizePower(data.activePowerUp),
           };
           players.push(p);
@@ -596,12 +608,15 @@ export class PixelWingLanClient {
     cleanAlias: string,
     skinId: BirdSkinId,
     mapId: MapId,
+    gameMode: MultiplayerMode = 'classic',
   ): Promise<'created' | 'handled_error' | 'unavailable'> {
     const authUser = isVerifiedAuthUser();
     if (!authUser) return 'unavailable';
     const safeAlias = sanitizeAlias(cleanAlias);
     const safeSkin = sanitizeSkin(skinId);
     const safeMap = sanitizeMap(mapId);
+    const safeMode: MultiplayerMode =
+      gameMode === 'battle' || gameMode === 'race' || gameMode === 'arena' ? gameMode : 'classic';
     let step = 'get_room';
     let code = generateRoomCode();
     try {
@@ -618,7 +633,8 @@ export class PixelWingLanClient {
         status: 'lobby',
         seed,
         mapId: safeMap,
-        maxPlayers: 8,
+        gameMode: safeMode,
+        maxPlayers: safeMode === 'arena' ? ARENA_MAX_PLAYERS : 8,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -636,6 +652,7 @@ export class PixelWingLanClient {
         angle: 0,
         score: 0,
         alive: true,
+        ...(safeMode === 'arena' ? { team: 'blue', lives: ARENA_MAX_LIVES } : {}),
         activePowerUp: null,
         updatedAt: serverTimestamp(),
       });
@@ -663,9 +680,10 @@ export class PixelWingLanClient {
         angle: 0,
         score: 0,
         alive: true,
+        ...(safeMode === 'arena' ? { team: 'blue' as ArenaTeam, lives: ARENA_MAX_LIVES } : {}),
         activePowerUp: null,
       };
-      this.room = { code, hostId: authUser.uid, status: 'lobby', seed, mapId: safeMap, players: [selfPlayer] };
+      this.room = { code, hostId: authUser.uid, status: 'lobby', gameMode: safeMode, seed, mapId: safeMap, players: [selfPlayer] };
       this.clearPendingAck();
       this.callbacks.onRoomUpdate(this.room, this.selfId);
       this.attachFirestoreListeners(code, authUser.uid);
@@ -720,11 +738,20 @@ export class PixelWingLanClient {
           angle: clampNum(pd.angle, -2.5, 2.5, 0),
           score: Math.floor(clampNum(pd.score, 0, 99999, 0)),
           alive: Boolean(pd.alive),
+          ...(typeof pd.lives === 'number' && Number.isFinite(pd.lives)
+            ? { lives: Math.min(3, Math.max(0, Math.floor(pd.lives))) }
+            : {}),
+          ...(pd.team === 'blue' || pd.team === 'red' ? { team: pd.team } : {}),
           activePowerUp: sanitizePower(pd.activePowerUp),
         };
       });
+      const roomMode: MultiplayerMode =
+        rd.gameMode === 'battle' || rd.gameMode === 'race' || rd.gameMode === 'arena'
+          ? rd.gameMode
+          : 'classic';
       const alreadyIn = existingPlayers.some((p) => p.id === authUser.uid);
-      if (!alreadyIn && existingPlayers.length >= 8) {
+      const maxCap = roomMode === 'arena' ? ARENA_MAX_PLAYERS : 8;
+      if (!alreadyIn && existingPlayers.length >= maxCap) {
         this.clearPendingAck();
         this.callbacks.onError('ROOM_FULL');
         return 'handled_error';
@@ -734,6 +761,8 @@ export class PixelWingLanClient {
       const isHost = String(rd.hostId || '') === authUser.uid;
       const color = sanitizeColor(pickUniqueColor(existingPlayers));
       const alive = rd.status !== 'playing';
+      const joinTeam: ArenaTeam | undefined =
+        roomMode === 'arena' ? (existingPlayers.length % 2 === 1 ? 'red' : 'blue') : undefined;
       await setDoc(doc(db, 'lanRooms', cleanCode, 'players', authUser.uid), {
         uid: authUser.uid,
         roomCode: cleanCode,
@@ -746,6 +775,7 @@ export class PixelWingLanClient {
         angle: 0,
         score: 0,
         alive,
+        ...(joinTeam ? { team: joinTeam, lives: ARENA_MAX_LIVES } : {}),
         activePowerUp: null,
         updatedAt: serverTimestamp(),
       });
@@ -772,12 +802,14 @@ export class PixelWingLanClient {
         angle: 0,
         score: 0,
         alive,
+        ...(joinTeam ? { team: joinTeam, lives: ARENA_MAX_LIVES } : {}),
         activePowerUp: null,
       };
       this.room = {
         code: cleanCode,
         hostId: String(rd.hostId || ''),
         status: this.fsLastStatus,
+        gameMode: roomMode,
         seed: this.fsLastSeed,
         mapId: sanitizeMap(rd.mapId),
         players: [...existingPlayers.filter((p) => p.id !== authUser.uid), me],
@@ -881,7 +913,8 @@ export class PixelWingLanClient {
     if (type === 'bc_join' && this.bcHostRoomCode && code === this.bcHostRoomCode) {
       const player = msg.player as LanPlayerState;
       if (!player || !player.id) return;
-      if (this.bcPlayers.size >= 8 && !this.bcPlayers.has(player.id)) {
+      const maxCap = this.room?.gameMode === 'arena' ? ARENA_MAX_PLAYERS : 8;
+      if (this.bcPlayers.size >= maxCap && !this.bcPlayers.has(player.id)) {
         this.bc?.postMessage({ type: 'bc_error', code, playerId: player.id, error: 'ROOM_FULL' });
         return;
       }
@@ -889,6 +922,12 @@ export class PixelWingLanClient {
       player.isHost = false;
       player.alive = this.room?.status === 'lobby';
       this.bcPlayers.set(player.id, player);
+      const rawPlayers = Array.from(this.bcPlayers.values());
+      const playersOut =
+        this.room?.gameMode === 'arena' ? assignArenaTeams(rawPlayers) : rawPlayers;
+      if (this.room?.gameMode === 'arena') {
+        for (const p of playersOut) this.bcPlayers.set(p.id, p);
+      }
       const room: LanRoomSnapshot = {
         code: this.bcHostRoomCode,
         hostId: this.selfId!,
@@ -896,7 +935,7 @@ export class PixelWingLanClient {
         gameMode: this.room?.gameMode ?? 'classic',
         seed: this.room?.seed ?? 12345,
         mapId: this.room?.mapId ?? 'default',
-        players: Array.from(this.bcPlayers.values()),
+        players: playersOut,
       };
       this.room = room;
       this.callbacks.onRoomUpdate(room, this.selfId);
@@ -1001,7 +1040,8 @@ export class PixelWingLanClient {
       angle: 0,
       score: 0,
       alive: true,
-      lives: gameMode === 'battle' ? 3 : 1,
+      lives: gameMode === 'battle' || gameMode === 'arena' ? 3 : 1,
+      ...(gameMode === 'arena' ? { team: 'blue' as ArenaTeam } : {}),
       activePowerUp: null,
       ...(gameMode === 'race' ? { raceProgress: 0, raceLap: 1, raceFinished: false, raceFinishMs: 0 } : {}),
     };
@@ -1104,7 +1144,7 @@ export class PixelWingLanClient {
     if (this.pendingAbort || this.destroyed || nonce !== this.attemptNonce) return;
 
     // 3) Try Firestore cross-device room fallback (signed-in verified accounts)
-    const cloudResult = await this.createFirestoreRoom(cleanAlias, skinId, mapId);
+    const cloudResult = await this.createFirestoreRoom(cleanAlias, skinId, mapId, gameMode);
     if (cloudResult !== 'unavailable' || this.pendingAbort || this.destroyed || nonce !== this.attemptNonce) {
       return;
     }
@@ -1196,7 +1236,7 @@ export class PixelWingLanClient {
       return;
     }
     if (typeof window !== 'undefined' && window.location.protocol === 'file:') {
-      const cloudRes = await this.createFirestoreRoom(cleanAlias, skinId, mapId);
+      const cloudRes = await this.createFirestoreRoom(cleanAlias, skinId, mapId, gameMode);
       if (cloudRes !== 'unavailable') return;
       this.createBroadcastRoom(cleanAlias, skinId, mapId, gameMode, raceLevelIndex, raceRandom);
       return;
@@ -1362,15 +1402,19 @@ export class PixelWingLanClient {
       const seed = Math.floor(Math.random() * 2_000_000_000) + 1;
       for (const p of this.bcPlayers.values()) {
         p.alive = true;
-        p.lives = this.room.gameMode === 'battle' ? 3 : 1;
+        p.lives = this.room.gameMode === 'battle' || this.room.gameMode === 'arena' ? 3 : 1;
         p.score = 0;
         p.activePowerUp = null;
       }
+      const nextPlayers =
+        this.room.gameMode === 'arena'
+          ? assignArenaTeams(Array.from(this.bcPlayers.values()))
+          : Array.from(this.bcPlayers.values());
       this.room = {
         ...this.room,
         status: 'playing',
         seed,
-        players: Array.from(this.bcPlayers.values()),
+        players: nextPlayers,
       };
       this.bc.postMessage({ type: 'bc_start', code: this.room.code, seed, room: this.room });
       this.callbacks.onMatchStarted(seed, this.room);
@@ -1404,7 +1448,7 @@ export class PixelWingLanClient {
       this.fsLastPower = state.activePowerUp;
       this.fsLastStateAt = now;
       this.fsStateInFlight = true;
-      void updateDoc(doc(db, 'lanRooms', this.room.code, 'players', this.selfId), {
+      const patch: Record<string, unknown> = {
         alias: sanitizeAlias(this.fsAlias),
         skinId: sanitizeSkin(state.skinId || this.fsSkin),
         color: sanitizeColor(this.fsColor),
@@ -1415,7 +1459,14 @@ export class PixelWingLanClient {
         alive: Boolean(state.alive),
         activePowerUp: sanitizePower(state.activePowerUp),
         updatedAt: serverTimestamp(),
-      })
+      };
+      if (typeof state.lives === 'number' && Number.isFinite(state.lives)) {
+        patch.lives = Math.min(3, Math.max(0, Math.floor(state.lives)));
+      }
+      if (state.team === 'blue' || state.team === 'red') {
+        patch.team = state.team;
+      }
+      void updateDoc(doc(db, 'lanRooms', this.room.code, 'players', this.selfId), patch)
         .catch((err) => {
           console.warn('Firestore sendState failed:', { errorCode: mapFirestoreErrorCode(err) });
         })
@@ -1438,6 +1489,7 @@ export class PixelWingLanClient {
         score: state.score,
         alive: state.alive,
         lives: state.lives,
+        ...(state.team ? { team: state.team } : existing?.team ? { team: existing.team } : {}),
         activePowerUp: state.activePowerUp,
         ...(typeof state.raceProgress === 'number' ? { raceProgress: state.raceProgress } : {}),
         ...(typeof state.raceLap === 'number' ? { raceLap: state.raceLap } : {}),

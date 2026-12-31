@@ -20,7 +20,7 @@
         "skinId": {
           "type": "string",
           "description": "Selected retro bird palette ID.",
-          "enum": ["classic", "crimson", "emerald", "sapphire", "gold", "santa", "reindeer", "snowman", "phoenix", "celestial", "cup", "mug", "chalice", "dice", "monarch", "reactor", "arachnid", "stormer", "bones", "dealer", "jester"]
+          "enum": ["classic", "crimson", "emerald", "sapphire", "gold", "santa", "reindeer", "snowman", "phoenix", "celestial", "cup", "mug", "chalice", "dice", "monarch", "reactor", "arachnid", "stormer", "bones", "dealer", "jester", "angry_red", "angry_yellow", "angry_black", "angry_blue"]
         },
         "bestScore": {
           "type": "integer",
@@ -92,12 +92,12 @@
         },
         "unlockedSkins": {
           "type": "array",
-          "description": "Unlocked retro bird palette IDs (max 21)."
+          "description": "Unlocked retro bird palette IDs (max 25)."
         },
         "selectedSkin": {
           "type": "string",
           "description": "Currently active bird palette.",
-          "enum": ["classic", "crimson", "emerald", "sapphire", "gold", "santa", "reindeer", "snowman", "phoenix", "celestial", "cup", "mug", "chalice", "dice", "monarch", "reactor", "arachnid", "stormer", "bones", "dealer", "jester"]
+          "enum": ["classic", "crimson", "emerald", "sapphire", "gold", "santa", "reindeer", "snowman", "phoenix", "celestial", "cup", "mug", "chalice", "dice", "monarch", "reactor", "arachnid", "stormer", "bones", "dealer", "jester", "angry_red", "angry_yellow", "angry_black", "angry_blue"]
         },
         "unlockedMaps": {
           "type": "array",
@@ -255,7 +255,7 @@
         },
         "gameMode": {
           "type": "string",
-          "enum": ["classic", "battle", "race"],
+          "enum": ["classic", "battle", "race", "arena"],
           "description": "Optional room game mode."
         },
         "raceLevelIndex": {
@@ -314,7 +314,7 @@
         },
         "skinId": {
           "type": "string",
-          "enum": ["classic", "crimson", "emerald", "sapphire", "gold", "santa", "reindeer", "snowman", "phoenix", "celestial", "cup", "mug", "chalice", "dice", "monarch", "reactor", "arachnid", "stormer", "bones", "dealer", "jester"],
+          "enum": ["classic", "crimson", "emerald", "sapphire", "gold", "santa", "reindeer", "snowman", "phoenix", "celestial", "cup", "mug", "chalice", "dice", "monarch", "reactor", "arachnid", "stormer", "bones", "dealer", "jester", "angry_red", "angry_yellow", "angry_black", "angry_blue"],
           "description": "Selected bird skin."
         },
         "color": {
@@ -360,6 +360,15 @@
         "raceLap": {
           "type": "integer",
           "description": "Optional current race lap (1 to 3)."
+        },
+        "team": {
+          "type": "string",
+          "enum": ["blue", "red"],
+          "description": "Optional Arena 2v2 team assignment."
+        },
+        "lives": {
+          "type": "integer",
+          "description": "Optional remaining lives in Battle or Arena mode (0 to 3)."
         },
         "updatedAt": {
           "type": "string",

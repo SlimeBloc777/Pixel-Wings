@@ -27,6 +27,17 @@ const VALID_SKINS = new Set([
   'mug',
   'chalice',
   'dice',
+  'monarch',
+  'reactor',
+  'arachnid',
+  'stormer',
+  'bones',
+  'dealer',
+  'jester',
+  'angry_red',
+  'angry_yellow',
+  'angry_black',
+  'angry_blue',
 ]);
 const VALID_MAPS = new Set([
   'default',
@@ -53,9 +64,10 @@ const PLAYER_COLORS = [
 ];
 
 type LanPowerType = 'shield' | 'snowball' | 'magnet' | 'slowmo' | 'laser' | 'turbo';
-type LanGameMode = 'classic' | 'battle' | 'party' | 'race';
-const VALID_GAME_MODES = new Set<string>(['classic', 'battle', 'party', 'race']);
+type LanGameMode = 'classic' | 'battle' | 'party' | 'race' | 'arena';
+const VALID_GAME_MODES = new Set<string>(['classic', 'battle', 'party', 'race', 'arena']);
 const BATTLE_MAX_LIVES = 3;
+const ARENA_MAX_PLAYERS = 4;
 
 interface QueuedEvent {
   seq: number;
@@ -76,6 +88,7 @@ interface RoomPlayer {
   score: number;
   alive: boolean;
   lives: number;
+  team?: 'blue' | 'red';
   activePowerUp: LanPowerType | null;
   raceProgress?: number;
   raceLap?: number;
@@ -178,6 +191,7 @@ function serializePlayer(p: RoomPlayer) {
     score: p.score,
     alive: p.alive,
     lives: p.lives,
+    ...(p.team ? { team: p.team } : {}),
     activePowerUp: p.activePowerUp,
     ...(typeof p.raceProgress === 'number' ? { raceProgress: p.raceProgress } : {}),
     ...(typeof p.raceLap === 'number' ? { raceLap: p.raceLap } : {}),
@@ -250,7 +264,7 @@ function createRoomInternal(
   const code = generateRoomCode();
   const now = Date.now();
   const gameMode = sanitizeGameMode(gameModeRaw);
-  const initialLives = gameMode === 'battle' ? BATTLE_MAX_LIVES : 1;
+  const initialLives = gameMode === 'battle' || gameMode === 'arena' ? BATTLE_MAX_LIVES : 1;
   const raceLevelIndex =
     typeof raceLevelIndexRaw === 'number' && Number.isInteger(raceLevelIndexRaw) && raceLevelIndexRaw >= 0 && raceLevelIndexRaw < 50
       ? raceLevelIndexRaw
@@ -270,6 +284,7 @@ function createRoomInternal(
     score: 0,
     alive: true,
     lives: initialLives,
+    ...(gameMode === 'arena' ? { team: 'blue' as const } : {}),
     activePowerUp: null,
     lastUpdate: now,
     lastSeen: now,
@@ -304,8 +319,11 @@ function joinRoomInternal(
   const code = sanitizeCode(roomCodeRaw);
   const room = rooms.get(code);
   if (!room) return { ok: false, code: 'ROOM_NOT_FOUND' };
-  if (room.players.size >= MAX_PLAYERS_PER_ROOM) return { ok: false, code: 'ROOM_FULL' };
+  const maxCap = room.gameMode === 'arena' ? ARENA_MAX_PLAYERS : MAX_PLAYERS_PER_ROOM;
+  if (room.players.size >= maxCap) return { ok: false, code: 'ROOM_FULL' };
   const now = Date.now();
+  const team: 'blue' | 'red' | undefined =
+    room.gameMode === 'arena' ? (room.players.size % 2 === 1 ? 'red' : 'blue') : undefined;
   const player: RoomPlayer = {
     id: playerId,
     transport,
@@ -319,7 +337,8 @@ function joinRoomInternal(
     angle: 0,
     score: 0,
     alive: room.status === 'lobby',
-    lives: room.gameMode === 'battle' ? BATTLE_MAX_LIVES : 1,
+    lives: room.gameMode === 'battle' || room.gameMode === 'arena' ? BATTLE_MAX_LIVES : 1,
+    ...(team ? { team } : {}),
     activePowerUp: null,
     lastUpdate: now,
     lastSeen: now,
@@ -362,10 +381,15 @@ function startMatchInternal(room: LanRoom, requesterId: string): boolean {
   room.status = 'playing';
   room.seed = crypto.randomInt(1, 2147483000);
   room.stealCooldowns.clear();
-  const initialLives = room.gameMode === 'battle' ? BATTLE_MAX_LIVES : 1;
-  for (const p of room.players.values()) {
+  const initialLives = room.gameMode === 'battle' || room.gameMode === 'arena' ? BATTLE_MAX_LIVES : 1;
+  const ordered = Array.from(room.players.values()).sort((a, b) => Number(b.isHost) - Number(a.isHost));
+  const half = Math.max(1, Math.ceil(ordered.length / 2));
+  ordered.forEach((p, idx) => {
     p.alive = true;
     p.lives = initialLives;
+    if (room.gameMode === 'arena') {
+      p.team = idx < half ? 'blue' : 'red';
+    }
     p.score = 0;
     p.y = 200;
     p.vy = 0;
@@ -375,7 +399,7 @@ function startMatchInternal(room: LanRoom, requesterId: string): boolean {
     p.raceLap = 1;
     p.raceFinished = false;
     p.raceFinishMs = 0;
-  }
+  });
   broadcastRoom(room, {
     type: 'match_started',
     seed: room.seed,
@@ -393,6 +417,9 @@ function applyPlayerStateInternal(room: LanRoom, me: RoomPlayer, msg: Record<str
   me.alive = typeof msg.alive === 'boolean' ? msg.alive : me.alive;
   if (typeof msg.lives === 'number') {
     me.lives = Math.floor(clampNum(msg.lives, 0, BATTLE_MAX_LIVES, me.lives));
+  }
+  if (msg.team === 'blue' || msg.team === 'red') {
+    me.team = msg.team;
   }
   if (typeof msg.raceProgress === 'number') {
     me.raceProgress = clampNum(msg.raceProgress, 0, 4, me.raceProgress ?? 0);

@@ -40,7 +40,7 @@ class PixelWingLanManager(
             "#60a5fa",
         )
         private val VALID_POWERS = setOf("shield", "snowball", "magnet", "slowmo", "laser", "turbo")
-        private val VALID_GAME_MODES = setOf("classic", "battle", "race")
+        private val VALID_GAME_MODES = setOf("classic", "battle", "race", "arena")
         private val rng = SecureRandom()
     }
 
@@ -56,6 +56,7 @@ class PixelWingLanManager(
         var score: Int = 0,
         var alive: Boolean = true,
         var lives: Int = 3,
+        var team: String? = null,
         var raceProgress: Double = 0.0,
         var raceLap: Int = 1,
         var raceFinished: Boolean = false,
@@ -75,6 +76,7 @@ class PixelWingLanManager(
             put("score", score)
             put("alive", alive)
             put("lives", lives)
+            if (team != null) put("team", team)
             put("raceProgress", raceProgress)
             put("raceLap", raceLap)
             put("raceFinished", raceFinished)
@@ -203,6 +205,7 @@ class PixelWingLanManager(
                     skinId = skinId,
                     color = PALETTE[0],
                     isHost = true,
+                    team = if (safeMode == "arena") "blue" else null,
                 )
             }
 
@@ -312,10 +315,15 @@ class PixelWingLanManager(
                 seed = (rng.nextInt(999_999) + 1)
                 matchSeed = seed
                 stealCooldowns.clear()
-                players.values.forEach { p ->
+                val ordered = players.values.sortedByDescending { it.isHost }
+                val half = kotlin.math.ceil(ordered.size / 2.0).toInt().coerceAtLeast(1)
+                ordered.forEachIndexed { idx, p ->
                     p.score = 0
                     p.alive = true
                     p.lives = 3
+                    if (roomGameMode == "arena") {
+                        p.team = if (idx < half) "blue" else "red"
+                    }
                     p.raceProgress = 0.0
                     p.raceLap = 1
                     p.raceFinished = false
@@ -455,13 +463,17 @@ class PixelWingLanManager(
             val entry: PlayerEntry
             val roomJson: JSONObject
             synchronized(roomLock) {
-                if (players.size >= MAX_PLAYERS) {
+                val maxCap = if (roomGameMode == "arena") 4 else MAX_PLAYERS
+                if (players.size >= maxCap) {
                     sendLine(JSONObject().put("type", "error").put("code", "ROOM_FULL").toString())
                     return
                 }
                 val pid = "lan_${randomHex(6)}"
                 assignedId = pid
                 val color = pickColorLocked()
+                val assignedTeam = if (roomGameMode == "arena") {
+                    if (players.size % 2 == 1) "red" else "blue"
+                } else null
                 entry = PlayerEntry(
                     id = pid,
                     alias = sanitizeAlias(firstMsg.optString("alias")),
@@ -469,6 +481,7 @@ class PixelWingLanManager(
                     color = color,
                     isHost = false,
                     alive = roomStatus == "lobby",
+                    team = assignedTeam,
                 )
                 players[pid] = entry
                 conn = ClientConn(pid, socket, writer)
@@ -611,6 +624,10 @@ class PixelWingLanManager(
         if (msg.has("score")) p.score = msg.optInt("score", p.score).coerceIn(0, 99999)
         if (msg.has("alive")) p.alive = msg.optBoolean("alive", p.alive)
         if (msg.has("lives")) p.lives = msg.optInt("lives", p.lives).coerceIn(0, 5)
+        if (msg.has("team")) {
+            val t = msg.optString("team")
+            if (t == "blue" || t == "red") p.team = t
+        }
         if (msg.has("raceProgress")) p.raceProgress = msg.optDouble("raceProgress", p.raceProgress).coerceIn(0.0, 4.0)
         if (msg.has("raceLap")) p.raceLap = msg.optInt("raceLap", p.raceLap).coerceIn(1, 3)
         if (msg.has("raceFinished")) p.raceFinished = msg.optBoolean("raceFinished", p.raceFinished)
@@ -779,7 +796,12 @@ class PixelWingLanManager(
     }
 
     private fun sanitizeSkinId(raw: String?): String {
-        val allowed = setOf("classic", "crimson", "emerald", "sapphire", "gold", "santa", "reindeer", "snowman", "phoenix", "celestial", "cup", "mug", "chalice", "dice")
+        val allowed = setOf(
+            "classic", "crimson", "emerald", "sapphire", "gold", "santa", "reindeer", "snowman",
+            "phoenix", "celestial", "cup", "mug", "chalice", "dice",
+            "monarch", "reactor", "arachnid", "stormer", "bones", "dealer", "jester",
+            "angry_red", "angry_yellow", "angry_black", "angry_blue"
+        )
         val cleaned = raw?.trim().orEmpty()
         return if (cleaned in allowed) cleaned else "classic"
     }

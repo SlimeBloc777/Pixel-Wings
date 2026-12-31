@@ -45,6 +45,8 @@ interface PartyModeModalProps {
   botCount: number;
   botDifficulty: BotDifficulty;
   onAwardCoins: (coins: number) => void;
+  onLaunchMinigame?: (variant: PartyMinigameId) => void;
+  externalMinigameResult?: { variant: PartyMinigameId; score: number; won?: boolean; seq: number } | null;
   onClose: () => void;
 }
 
@@ -546,6 +548,8 @@ export function PartyModeModal({
   botCount,
   botDifficulty,
   onAwardCoins,
+  onLaunchMinigame,
+  externalMinigameResult,
   onClose,
 }: PartyModeModalProps) {
   const [participants, setParticipants] = useState<PartyParticipant[]>(() =>
@@ -561,6 +565,7 @@ export function PartyModeModal({
   const [miniResults, setMiniResults] = useState<{ id: string; alias: string; score: number; bonus: number; isBot: boolean; color: string }[]>([]);
   const [rewardedCoins, setRewardedCoins] = useState(0);
   const rewardSentRef = useRef(false);
+  const lastExtSeqRef = useRef(externalMinigameResult?.seq ?? 0);
 
   const currentTurn = participants[turnIndex] ?? participants[0];
 
@@ -738,6 +743,15 @@ export function PartyModeModal({
     [participants, activeMinigame],
   );
 
+  useEffect(() => {
+    if (!externalMinigameResult || externalMinigameResult.seq <= lastExtSeqRef.current) return;
+    lastExtSeqRef.current = externalMinigameResult.seq;
+    const boosted = externalMinigameResult.won
+      ? Math.max(externalMinigameResult.score, 12)
+      : externalMinigameResult.score;
+    handleMinigameFinish(boosted);
+  }, [externalMinigameResult, handleMinigameFinish]);
+
   const handleNextAfterMinigame = () => {
     arcadeAudio.click();
     if (round >= PARTY_TOTAL_ROUNDS) {
@@ -776,6 +790,8 @@ export function PartyModeModal({
     coin_rain: { title: t.partyMinigameCoinRain, desc: t.partyMinigameCoinRainDesc },
     reflex_turbo: { title: t.partyMinigameReflex, desc: t.partyMinigameReflexDesc },
     pipe_sprint: { title: t.partyMinigamePipeSprint, desc: t.partyMinigamePipeSprintDesc },
+    race: { title: t.partyMinigameRace, desc: t.partyMinigameRaceDesc },
+    arena: { title: t.partyMinigameArena, desc: t.partyMinigameArenaDesc },
   }[activeMinigame];
 
   return (
@@ -919,7 +935,12 @@ export function PartyModeModal({
             type="button"
             onClick={() => {
               arcadeAudio.click();
-              setPhase('minigame_play');
+              if (onLaunchMinigame) {
+                setPhase('minigame_play');
+                onLaunchMinigame(activeMinigame);
+              } else {
+                setPhase('minigame_play');
+              }
             }}
             className="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-arcade text-xs tracking-wider inline-flex items-center justify-center gap-2 arcade-btn-shadow"
           >
@@ -929,7 +950,7 @@ export function PartyModeModal({
         </div>
       )}
 
-      {phase === 'minigame_play' && (
+      {phase === 'minigame_play' && !onLaunchMinigame && (
         <div className="space-y-2">
           <div className="text-xs font-semibold text-purple-200 text-center">{miniMeta.title}</div>
           <ClassicFlightMinigame

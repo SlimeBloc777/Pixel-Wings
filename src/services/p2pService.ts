@@ -15,8 +15,9 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { VALID_MAP_IDS, VALID_SKIN_IDS } from '../game/constants';
-import { BATTLE_MAX_LIVES } from '../game/multiplayer';
+import { ARENA_MAX_LIVES, ARENA_MAX_PLAYERS, BATTLE_MAX_LIVES, assignArenaTeams } from '../game/multiplayer';
 import type {
+  ArenaTeam,
   BirdSkinId,
   LanPlayerState,
   LanRoomSnapshot,
@@ -46,6 +47,7 @@ interface OutgoingP2PState {
   score: number;
   alive: boolean;
   lives?: number;
+  team?: ArenaTeam;
   activePowerUp: PowerUpType | null;
   skinId: BirdSkinId;
   raceProgress?: number;
@@ -268,7 +270,9 @@ export class PixelWingP2PClient {
         const nextStatus = rd.status === 'playing' ? 'playing' : 'lobby';
         const nextSeed = Number(rd.seed || this.room.seed || 1);
         const nextMode =
-          rd.gameMode === 'battle' || rd.gameMode === 'race' ? rd.gameMode : this.room.gameMode;
+          rd.gameMode === 'battle' || rd.gameMode === 'race' || rd.gameMode === 'arena'
+            ? rd.gameMode
+            : this.room.gameMode;
         const startedNow =
           !this.isHost && nextStatus === 'playing' && nextSeed !== this.relaySeedSeen;
         this.room = {
@@ -315,7 +319,20 @@ export class PixelWingP2PClient {
             angle: Number(d.angle ?? 0),
             score: Number(d.score ?? 0),
             alive: Boolean(d.alive),
-            lives: existing?.lives ?? (this.room.gameMode === 'battle' ? BATTLE_MAX_LIVES : 1),
+            lives:
+              typeof d.lives === 'number' && Number.isFinite(d.lives)
+                ? Math.min(3, Math.max(0, Math.floor(d.lives)))
+                : existing?.lives ??
+                  (this.room.gameMode === 'battle'
+                    ? BATTLE_MAX_LIVES
+                    : this.room.gameMode === 'arena'
+                      ? ARENA_MAX_LIVES
+                      : 1),
+            ...(d.team === 'blue' || d.team === 'red'
+              ? { team: d.team }
+              : existing?.team
+                ? { team: existing.team }
+                : {}),
             activePowerUp: sanitizePower(d.activePowerUp),
             ...(typeof d.raceProgress === 'number' ? { raceProgress: d.raceProgress } : {}),
             ...(typeof d.raceLap === 'number' ? { raceLap: d.raceLap } : {}),
@@ -439,7 +456,12 @@ export class PixelWingP2PClient {
             angle: 0,
             score: 0,
             alive: this.room?.status !== 'playing',
-            lives: this.gameMode === 'battle' ? BATTLE_MAX_LIVES : 1,
+            lives:
+              this.gameMode === 'battle'
+                ? BATTLE_MAX_LIVES
+                : this.gameMode === 'arena'
+                  ? ARENA_MAX_LIVES
+                  : 1,
             activePowerUp: null,
           } satisfies LanPlayerState,
         });
@@ -479,7 +501,8 @@ export class PixelWingP2PClient {
     const type = String(msg.type || '');
     if (type === 'p2p_hello' && this.isHost && this.room && msg.player) {
       const incoming = msg.player as LanPlayerState;
-      if (this.room.players.length >= 8 && !this.room.players.some((p) => p.id === fromPeerId)) {
+      const maxCap = this.gameMode === 'arena' ? ARENA_MAX_PLAYERS : 8;
+      if (this.room.players.length >= maxCap && !this.room.players.some((p) => p.id === fromPeerId)) {
         return;
       }
       const player: LanPlayerState = {
@@ -493,11 +516,18 @@ export class PixelWingP2PClient {
         angle: 0,
         score: 0,
         alive: this.room.status !== 'playing',
-        lives: this.gameMode === 'battle' ? BATTLE_MAX_LIVES : 1,
+        lives:
+          this.gameMode === 'battle'
+            ? BATTLE_MAX_LIVES
+            : this.gameMode === 'arena'
+              ? ARENA_MAX_LIVES
+              : 1,
         activePowerUp: null,
       };
       const others = this.room.players.filter((p) => p.id !== fromPeerId);
-      this.room = { ...this.room, gameMode: this.gameMode, players: [...others, player] };
+      const nextPlayers =
+        this.gameMode === 'arena' ? assignArenaTeams([...others, player]) : [...others, player];
+      this.room = { ...this.room, gameMode: this.gameMode, players: nextPlayers };
       this.callbacks.onRoomUpdate(this.room, this.selfId);
       this.broadcastP2P({ type: 'p2p_room', room: this.room });
       return;
@@ -750,7 +780,8 @@ export class PixelWingP2PClient {
     this.hostId = authUser.uid;
     this.alias = sanitizeAlias(alias);
     this.skinId = sanitizeSkin(skinId);
-    this.gameMode = gameMode === 'battle' || gameMode === 'race' ? gameMode : 'classic';
+    this.gameMode =
+      gameMode === 'battle' || gameMode === 'race' || gameMode === 'arena' ? gameMode : 'classic';
     const safeMap = sanitizeMap(mapId);
 
     let code = generateRoomCode();
@@ -767,7 +798,7 @@ export class PixelWingP2PClient {
         status: 'lobby',
         seed,
         mapId: safeMap,
-        maxPlayers: 8,
+        maxPlayers: this.gameMode === 'arena' ? ARENA_MAX_PLAYERS : 8,
         gameMode: this.gameMode,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -784,6 +815,7 @@ export class PixelWingP2PClient {
         angle: 0,
         score: 0,
         alive: true,
+        ...(this.gameMode === 'arena' ? { team: 'blue', lives: ARENA_MAX_LIVES } : {}),
         activePowerUp: null,
         updatedAt: serverTimestamp(),
       });
@@ -799,7 +831,13 @@ export class PixelWingP2PClient {
         angle: 0,
         score: 0,
         alive: true,
-        lives: this.gameMode === 'battle' ? BATTLE_MAX_LIVES : 1,
+        lives:
+          this.gameMode === 'battle'
+            ? BATTLE_MAX_LIVES
+            : this.gameMode === 'arena'
+              ? ARENA_MAX_LIVES
+              : 1,
+        ...(this.gameMode === 'arena' ? { team: 'blue' as ArenaTeam } : {}),
         activePowerUp: null,
       };
       this.room = {
@@ -861,11 +899,14 @@ export class PixelWingP2PClient {
       const playersSnap = await getDocs(
         query(collection(db, 'lanRooms', code, 'players'), where('roomCode', '==', code), limit(16)),
       );
-      if (playersSnap.size >= 8) {
+      const roomCap = rd.gameMode === 'arena' ? ARENA_MAX_PLAYERS : 8;
+      if (playersSnap.size >= roomCap) {
         this.callbacks.onStatusChange('error');
         this.callbacks.onError('ROOM_FULL');
         return false;
       }
+      const joinTeam: ArenaTeam | undefined =
+        rd.gameMode === 'arena' ? (playersSnap.size % 2 === 1 ? 'red' : 'blue') : undefined;
       // Register self doc once (required by signals security rule)
       await setDoc(doc(db, 'lanRooms', code, 'players', authUser.uid), {
         uid: authUser.uid,
@@ -879,15 +920,21 @@ export class PixelWingP2PClient {
         angle: 0,
         score: 0,
         alive: rd.status !== 'playing',
+        ...(joinTeam ? { team: joinTeam, lives: ARENA_MAX_LIVES } : {}),
         activePowerUp: null,
         updatedAt: serverTimestamp(),
       });
 
       this.hostId = hostId;
+      this.gameMode =
+        rd.gameMode === 'battle' || rd.gameMode === 'race' || rd.gameMode === 'arena'
+          ? rd.gameMode
+          : 'classic';
       this.room = {
         code,
         hostId,
         status: rd.status === 'playing' ? 'playing' : 'lobby',
+        gameMode: this.gameMode,
         seed: Number(rd.seed || 1),
         mapId: sanitizeMap(rd.mapId),
         players: [],
@@ -922,8 +969,13 @@ export class PixelWingP2PClient {
   public startMatch() {
     if (!this.isHost || !this.room) return;
     const seed = Math.floor(Math.random() * 2_000_000_000) + 1;
-    const livesInit = this.gameMode === 'battle' ? BATTLE_MAX_LIVES : 1;
-    const players = this.room.players.map((p) => ({
+    const livesInit =
+      this.gameMode === 'battle'
+        ? BATTLE_MAX_LIVES
+        : this.gameMode === 'arena'
+          ? ARENA_MAX_LIVES
+          : 1;
+    const basePlayers = this.room.players.map((p) => ({
       ...p,
       alive: true,
       score: 0,
@@ -933,6 +985,7 @@ export class PixelWingP2PClient {
       vy: 0,
       angle: 0,
     }));
+    const players = this.gameMode === 'arena' ? assignArenaTeams(basePlayers) : basePlayers;
     this.stealCooldowns.clear();
     this.room = { ...this.room, status: 'playing', seed, gameMode: this.gameMode, players };
     this.relaySeedSeen = seed;
@@ -974,6 +1027,7 @@ export class PixelWingP2PClient {
       score: state.score,
       alive: state.alive,
       lives: state.lives,
+      ...(state.team ? { team: state.team } : existing?.team ? { team: existing.team } : {}),
       activePowerUp: sanitizePower(state.activePowerUp),
       ...(typeof state.raceProgress === 'number' ? { raceProgress: state.raceProgress } : {}),
       ...(typeof state.raceLap === 'number' ? { raceLap: state.raceLap } : {}),
@@ -1004,6 +1058,12 @@ export class PixelWingP2PClient {
         activePowerUp: sanitizePower(state.activePowerUp),
         updatedAt: serverTimestamp(),
       };
+      if (typeof state.lives === 'number' && Number.isFinite(state.lives)) {
+        patch.lives = Math.min(3, Math.max(0, Math.floor(state.lives)));
+      }
+      if (me.team === 'blue' || me.team === 'red') {
+        patch.team = me.team;
+      }
       if (typeof state.raceProgress === 'number' && Number.isFinite(state.raceProgress)) {
         patch.raceProgress = clampNum(state.raceProgress, 0, 500000);
       }

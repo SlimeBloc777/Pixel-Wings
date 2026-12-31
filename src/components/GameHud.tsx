@@ -62,6 +62,8 @@ export function GameHud({
   const adv = hud.adventureProgress;
   const race = hud.race;
   const boss = hud.boss;
+  const arena = hud.arena;
+  const partyMg = hud.partyMinigame;
   const advLevelDef = adv ? getAdventureLevel(adv.levelIndex) : null;
   const advProgress = adv
     ? Math.max(0, Math.min(1, adv.distance / Math.max(1, adv.targetDistance)))
@@ -90,16 +92,16 @@ export function GameHud({
                 ? `${t.advWorldShort(adv.world)}-${adv.stage} · ${t.mapNames[advLevelDef.mapId]}`
                 : `${t.level} ${hud.speedLevel} · ${t.phases[hud.timePhase]}`}
             </div>
-            {hud.battle && (
+            {(hud.battle || arena) && (
               <div
                 className="flex items-center gap-0.5 pt-0.5"
-                aria-label={t.mpBattleLives(hud.battle.lives)}
+                aria-label={t.mpBattleLives(arena ? arena.lives : hud.battle!.lives)}
               >
-                {Array.from({ length: hud.battle.maxLives }).map((_, i) => (
+                {Array.from({ length: arena ? arena.maxLives : hud.battle!.maxLives }).map((_, i) => (
                   <Heart
                     key={i}
                     className={`w-3.5 h-3.5 ${
-                      i < hud.battle!.lives
+                      i < (arena ? arena.lives : hud.battle!.lives)
                         ? 'text-rose-400 fill-rose-500'
                         : 'text-slate-600'
                     }`}
@@ -453,6 +455,45 @@ export function GameHud({
                 : `${t.bossRushTitle} · ${boss.world}/10`}
             </div>
           )}
+        </div>
+      )}
+      {/* Arena 2v2 Team HUD bar */}
+      {showPlayHud && arena && (
+        <div className="flex items-center justify-center pt-0.5">
+          <div className="flex items-center gap-2.5 px-3 py-1 rounded-xl bg-[#0b1220]/86 border border-indigo-400/45 text-[11px] font-mono-tabular">
+            <span className={`font-bold ${arena.team === 'blue' ? 'text-sky-300 underline' : 'text-sky-200/80'}`}>
+              {t.arenaTeamBlue} {arena.blueAlive}/{arena.blueTotal}
+            </span>
+            <span className="text-slate-500 font-arcade text-[9px]">VS</span>
+            <span className={`font-bold ${arena.team === 'red' ? 'text-rose-300 underline' : 'text-rose-200/80'}`}>
+              {t.arenaTeamRed} {arena.redAlive}/{arena.redTotal}
+            </span>
+            <span className="text-slate-600">|</span>
+            <span className="text-amber-300 font-semibold">
+              {t.arenaHitsLabel(arena.hitsLanded)}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Party Minigame HUD bar */}
+      {showPlayHud && partyMg && (
+        <div className="flex items-center justify-center pt-0.5">
+          <div className="flex items-center gap-3 px-3 py-1 rounded-xl bg-[#0b1220]/86 border border-purple-400/50 text-xs font-mono-tabular">
+            <span className="text-purple-200 font-semibold">
+              {partyMg.variant === 'coin_rain'
+                ? t.partyMinigameCoinRain
+                : partyMg.variant === 'reflex_turbo'
+                  ? t.partyMinigameReflex
+                  : partyMg.variant === 'pipe_sprint'
+                    ? t.partyMinigamePipeSprint
+                    : partyMg.variant === 'race'
+                      ? t.partyMinigameRace
+                      : t.partyMinigameArena}
+            </span>
+            <span className="text-amber-300 font-bold">{partyMg.score} pts</span>
+            <span className="text-sky-200 font-bold">{partyMg.timeLeft.toFixed(1)}s</span>
+          </div>
         </div>
       )}
     </div>

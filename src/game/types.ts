@@ -23,7 +23,11 @@ export type BirdSkinId =
   | 'stormer'
   | 'bones'
   | 'dealer'
-  | 'jester';
+  | 'jester'
+  | 'angry_red'
+  | 'angry_yellow'
+  | 'angry_black'
+  | 'angry_blue';
 
 export type MapId =
   | 'default'
@@ -159,6 +163,21 @@ export interface HudSnapshot {
     bossesDefeated: number;
     transitioning: boolean;
   };
+  arena?: {
+    team: ArenaTeam;
+    lives: number;
+    maxLives: number;
+    blueAlive: number;
+    blueTotal: number;
+    redAlive: number;
+    redTotal: number;
+    hitsLanded: number;
+  };
+  partyMinigame?: {
+    variant: 'coin_rain' | 'reflex_turbo' | 'pipe_sprint' | 'race' | 'arena';
+    timeLeft: number;
+    score: number;
+  };
 }
 
 export interface GameResult {
@@ -188,6 +207,19 @@ export interface GameResult {
     heartsLeft: number;
     starsEarned: number;
     bonusCoins?: number;
+  };
+  arena?: {
+    team: ArenaTeam;
+    winnerTeam: ArenaTeam;
+    victory: boolean;
+    livesLeft: number;
+    maxLives: number;
+    hitsLanded: number;
+  };
+  partyMinigame?: {
+    variant: 'coin_rain' | 'reflex_turbo' | 'pipe_sprint' | 'race' | 'arena';
+    score: number;
+    won?: boolean;
   };
   adventure?: {
     levelIndex: number;
@@ -380,7 +412,9 @@ export interface AchievementStats {
 
 export type LanTransportMode = 'none' | 'ws' | 'http' | 'firestore' | 'p2p' | 'broadcast' | 'android';
 
-export type MultiplayerMode = 'classic' | 'battle' | 'party' | 'race';
+export type MultiplayerMode = 'classic' | 'battle' | 'party' | 'race' | 'arena';
+
+export type ArenaTeam = 'blue' | 'red';
 
 export type BotDifficulty = 'easy' | 'normal' | 'hard';
 
@@ -397,6 +431,7 @@ export interface LanPlayerState {
   alive: boolean;
   activePowerUp: PowerUpType | null;
   lives?: number;
+  team?: ArenaTeam;
   isBot?: boolean;
   botDifficulty?: BotDifficulty;
   raceProgress?: number; // total cumulative distance across laps

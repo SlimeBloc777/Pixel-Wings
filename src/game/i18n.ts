@@ -285,6 +285,13 @@ export interface TranslationStrings {
   mpBattleRespawn: (n: number) => string;
   mpModeRace: string;
   mpModeRaceDesc: string;
+  mpModeArena: string;
+  mpModeArenaDesc: string;
+  arenaTeamBlue: string;
+  arenaTeamRed: string;
+  arenaVictory: string;
+  arenaDefeat: string;
+  arenaHitsLabel: (n: number) => string;
   mpRaceTrackLabel: string;
   mpRaceTrackRandom: string;
   mpRaceLapLabel: (lap: number, total: number) => string;
@@ -345,6 +352,10 @@ export interface TranslationStrings {
   partyMinigameCoinRainDesc: string;
   partyMinigameReflexDesc: string;
   partyMinigamePipeSprintDesc: string;
+  partyMinigameRace: string;
+  partyMinigameRaceDesc: string;
+  partyMinigameArena: string;
+  partyMinigameArenaDesc: string;
   partyWaitGreen: string;
   partyTapNow: string;
   partyTooEarly: string;
@@ -527,6 +538,10 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
       stormer: 'Heraldo Trueno',
       bones: 'Juez Azul',
       dealer: 'Vendedor Neón',
+      angry_red: 'Cardenal Furioso',
+      angry_yellow: 'Rayo Amarillo',
+      angry_black: 'Bomba Negra',
+      angry_blue: 'Azulejo Trío',
       jester: 'Bufón del Caos',
     },
     skinsModalTitle: 'Aspectos y estadísticas',
@@ -786,7 +801,7 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     mpModeParty: 'Party (16)',
     mpModeClassicDesc: 'Carrera por el mayor puntaje y robo de poderes.',
     mpModeBattleDesc: '3 vidas por jugador. Al morir conservas tu puntaje y sigues sumando.',
-    mpModePartyDesc: 'Tablero de 16 casillas con dados y 3 minijuegos.',
+    mpModePartyDesc: 'Tablero de 16 casillas con dados y 5 minijuegos (incluye Carrera y Arena).',
     mpBotsLabel: (n) => `Bots: ${n}/7`,
     mpBotDiffLabel: 'Dificultad de bots',
     mpDiffEasy: 'Fácil',
@@ -799,6 +814,13 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     mpBattleRespawn: (n) => `-1 ♥ (${n})`,
     mpModeRace: 'Carrera',
     mpModeRaceDesc: '3 vueltas ida y vuelta (A-B-A) con varios caminos, Turbo y Rayo láser.',
+    mpModeArena: 'Arena 2v2',
+    mpModeArenaDesc: 'Máx. 4 jugadores en 2 equipos cara a cara. Disparo automático, 2 caminos de tubos y 3 vidas.',
+    arenaTeamBlue: 'Azul',
+    arenaTeamRed: 'Rojo',
+    arenaVictory: '¡Victoria del equipo!',
+    arenaDefeat: 'Derrota del equipo',
+    arenaHitsLabel: (n) => `${n} impactos`,
     mpRaceTrackLabel: 'Pista (Aventura)',
     mpRaceTrackRandom: 'Aleatoria',
     mpRaceLapLabel: (lap, total) => `Vuelta ${lap}/${total}`,
@@ -870,6 +892,10 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     partyMinigameCoinRainDesc: 'Vuelo clásico con arcos de monedas y tubos amplios (15 s).',
     partyMinigameReflexDesc: 'Cruza el centro brillante de cada tubo estrecho (+3 bonus, 15 s).',
     partyMinigamePipeSprintDesc: 'Tubos clásicos cada vez más rápidos: suma +2 por cada tubo (15 s).',
+    partyMinigameRace: 'Carrera Express',
+    partyMinigameRaceDesc: 'Carrera rápida de 1 vuelta contra bots en el escenario principal (Turbo y láser hacia adelante).',
+    partyMinigameArena: 'Arena Party',
+    partyMinigameArenaDesc: 'Duelo 2v2 en el escenario principal con disparo automático y 3 vidas (35 s).',
     partyWaitGreen: 'Espera al verde…',
     partyTapNow: '¡AHORA!',
     partyTooEarly: '¡Demasiado pronto!',
@@ -1079,6 +1105,10 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
       stormer: 'Thunder Herald',
       bones: 'Blue Judge',
       dealer: 'Neon Dealer',
+      angry_red: 'Furious Cardinal',
+      angry_yellow: 'Yellow Bolt',
+      angry_black: 'Black Bomb',
+      angry_blue: 'Blue Trio',
       jester: 'Chaos Jester',
     },
     skinsModalTitle: 'Skins & stats',
@@ -1338,7 +1368,7 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     mpModeParty: 'Party (16)',
     mpModeClassicDesc: 'Race for the highest score and steal power-ups.',
     mpModeBattleDesc: '3 lives each. Keep your score on death and keep climbing.',
-    mpModePartyDesc: '16-tile board with dice rolls and 3 minigames.',
+    mpModePartyDesc: '16-tile board with dice rolls and 5 minigames (incl. Race & Arena).',
     mpBotsLabel: (n) => `Bots: ${n}/7`,
     mpBotDiffLabel: 'Bot difficulty',
     mpDiffEasy: 'Easy',
@@ -1351,6 +1381,13 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     mpBattleRespawn: (n) => `-1 ♥ (${n})`,
     mpModeRace: 'Race',
     mpModeRaceDesc: '3 back-and-forth laps (A-B-A) with multi-gap pipes, Turbo and Laser.',
+    mpModeArena: 'Arena 2v2',
+    mpModeArenaDesc: 'Up to 4 players split into 2 side-by-side teams. Auto-fire, 2-lane pipes, 3 lives.',
+    arenaTeamBlue: 'Blue',
+    arenaTeamRed: 'Red',
+    arenaVictory: 'Team Victory!',
+    arenaDefeat: 'Team Defeat',
+    arenaHitsLabel: (n) => `${n} hits`,
     mpRaceTrackLabel: 'Track (Adventure)',
     mpRaceTrackRandom: 'Random',
     mpRaceLapLabel: (lap, total) => `Lap ${lap}/${total}`,
@@ -1422,6 +1459,10 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     partyMinigameCoinRainDesc: 'Classic flight with coin arcs and wide pipes (15s).',
     partyMinigameReflexDesc: 'Fly through the glowing center of tight gaps (+3 bonus, 15s).',
     partyMinigamePipeSprintDesc: 'Accelerating classic pipes: +2 per cleared pipe (15s).',
+    partyMinigameRace: 'Express Race',
+    partyMinigameRaceDesc: 'Fast 1-lap sprint against bots on the main stage (Turbo & forward laser).',
+    partyMinigameArena: 'Party Arena',
+    partyMinigameArenaDesc: '2v2 side-by-side duel on the main stage with auto-fire and 3 lives (35s).',
     partyWaitGreen: 'Wait for green…',
     partyTapNow: 'NOW!',
     partyTooEarly: 'Too early!',
@@ -1631,6 +1672,10 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
       stormer: 'Arauto Trovão',
       bones: 'Juiz Azul',
       dealer: 'Vendedor Neon',
+      angry_red: 'Cardeal Furioso',
+      angry_yellow: 'Raio Amarelo',
+      angry_black: 'Bomba Negra',
+      angry_blue: 'Azulejo Trio',
       jester: 'Bobo do Caos',
     },
     skinsModalTitle: 'Visuais e estatísticas',
@@ -1890,7 +1935,7 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     mpModeParty: 'Party (16)',
     mpModeClassicDesc: 'Corrida pela maior pontuação e roubo de poderes.',
     mpModeBattleDesc: '3 vidas cada. Mantém seus pontos ao morrer e segue somando.',
-    mpModePartyDesc: 'Tabuleiro de 16 casas com dados e 3 minijogos.',
+    mpModePartyDesc: 'Tabuleiro de 16 casas com dados e 5 minijogos (inclui Corrida e Arena).',
     mpBotsLabel: (n) => `Bots: ${n}/7`,
     mpBotDiffLabel: 'Dificuldade dos bots',
     mpDiffEasy: 'Fácil',
@@ -1903,6 +1948,13 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     mpBattleRespawn: (n) => `-1 ♥ (${n})`,
     mpModeRace: 'Corrida',
     mpModeRaceDesc: '3 voltas ida e volta (A-B-A) com vários caminhos, Turbo e Laser.',
+    mpModeArena: 'Arena 2v2',
+    mpModeArenaDesc: 'Máx. 4 jogadores em 2 equipes frente a frente. Tiro automático, 2 caminhos e 3 vidas.',
+    arenaTeamBlue: 'Azul',
+    arenaTeamRed: 'Vermelho',
+    arenaVictory: 'Vitória da equipe!',
+    arenaDefeat: 'Derrota da equipe',
+    arenaHitsLabel: (n) => `${n} acertos`,
     mpRaceTrackLabel: 'Pista (Aventura)',
     mpRaceTrackRandom: 'Aleatória',
     mpRaceLapLabel: (lap, total) => `Volta ${lap}/${total}`,
@@ -1974,6 +2026,10 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     partyMinigameCoinRainDesc: 'Voo clássico com arcos de moedas e canos largos (15 s).',
     partyMinigameReflexDesc: 'Passe pelo centro brilhante de canos estreitos (+3 bônus, 15 s).',
     partyMinigamePipeSprintDesc: 'Canos clássicos mais rápidos: +2 por cada cano (15 s).',
+    partyMinigameRace: 'Corrida Expressa',
+    partyMinigameRaceDesc: 'Corrida rápida de 1 volta contra bots no palco principal (Turbo e laser à frente).',
+    partyMinigameArena: 'Arena Party',
+    partyMinigameArenaDesc: 'Duelo 2v2 no palco principal com tiro automático e 3 vidas (35 s).',
     partyWaitGreen: 'Espere o verde…',
     partyTapNow: 'AGORA!',
     partyTooEarly: 'Cedo demais!',
@@ -2183,6 +2239,10 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
       stormer: 'Héraut Tonnerre',
       bones: 'Juge Bleu',
       dealer: 'Vendeur Néon',
+      angry_red: 'Cardinal Furieux',
+      angry_yellow: 'Éclair Jaune',
+      angry_black: 'Bombe Noire',
+      angry_blue: 'Trio Azur',
       jester: 'Bouffon du Chaos',
     },
     skinsModalTitle: 'Apparences et stats',
@@ -2442,7 +2502,7 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     mpModeParty: 'Party (16)',
     mpModeClassicDesc: 'Course au meilleur score et vol de pouvoirs.',
     mpModeBattleDesc: '3 vies chacun. Garde ton score en tombant et continue.',
-    mpModePartyDesc: 'Plateau de 16 cases avec dés et 3 mini-jeux.',
+    mpModePartyDesc: 'Plateau de 16 cases avec dés et 5 mini-jeux (incl. Course et Arène).',
     mpBotsLabel: (n) => `Bots : ${n}/7`,
     mpBotDiffLabel: 'Difficulté des bots',
     mpDiffEasy: 'Facile',
@@ -2455,6 +2515,13 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     mpBattleRespawn: (n) => `-1 ♥ (${n})`,
     mpModeRace: 'Course',
     mpModeRaceDesc: '3 tours aller-retour (A-B-A) multi-voies avec Turbo et Laser.',
+    mpModeArena: 'Arène 2v2',
+    mpModeArenaDesc: 'Max 4 joueurs en 2 équipes face à face. Tir auto, 2 voies de tuyaux, 3 vies.',
+    arenaTeamBlue: 'Bleu',
+    arenaTeamRed: 'Rouge',
+    arenaVictory: "Victoire d'équipe !",
+    arenaDefeat: "Défaite d'équipe",
+    arenaHitsLabel: (n) => `${n} coups`,
     mpRaceTrackLabel: 'Circuit (Aventure)',
     mpRaceTrackRandom: 'Aléatoire',
     mpRaceLapLabel: (lap, total) => `Tour ${lap}/${total}`,
@@ -2526,6 +2593,10 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     partyMinigameCoinRainDesc: 'Vol classique avec arcs de pièces et tuyaux larges (15 s).',
     partyMinigameReflexDesc: 'Passe par le centre doré de tuyaux étroits (+3 bonus, 15 s).',
     partyMinigamePipeSprintDesc: 'Tuyaux classiques accélérés : +2 par tuyau (15 s).',
+    partyMinigameRace: 'Course Express',
+    partyMinigameRaceDesc: 'Sprint rapide de 1 tour contre des bots sur la scène principale (Turbo et laser avant).',
+    partyMinigameArena: 'Arène Party',
+    partyMinigameArenaDesc: 'Duel 2v2 sur la scène principale avec tir auto et 3 vies (35 s).',
     partyWaitGreen: 'Attends le vert…',
     partyTapNow: 'MAINTENANT !',
     partyTooEarly: 'Trop tôt !',

@@ -190,7 +190,7 @@ function sanitizeUnlockedSkins(skins: string[] | undefined): BirdSkinId[] {
   const filtered = (skins ?? []).filter((s): s is BirdSkinId =>
     VALID_SKIN_IDS.includes(s as BirdSkinId),
   );
-  return Array.from(new Set<BirdSkinId>(['classic', ...filtered])).slice(0, 21);
+  return Array.from(new Set<BirdSkinId>(['classic', ...filtered])).slice(0, VALID_SKIN_IDS.length);
 }
 
 function sanitizeMap(mapId: string | undefined): MapId {
@@ -425,7 +425,7 @@ function getUserDocValidationIssues(
   if (typeof raw.displayName !== 'string' || raw.displayName.length < 1 || raw.displayName.length > DISPLAY_NAME_MAX_LENGTH) {
     issues.push('displayName');
   }
-  if (!Array.isArray(raw.unlockedSkins) || raw.unlockedSkins.length < 1 || raw.unlockedSkins.length > 21 || typeof raw.unlockedSkins[0] !== 'string' || !raw.unlockedSkins.every((s) => typeof s === 'string' && VALID_SKIN_IDS.includes(s as BirdSkinId))) {
+  if (!Array.isArray(raw.unlockedSkins) || raw.unlockedSkins.length < 1 || raw.unlockedSkins.length > VALID_SKIN_IDS.length || typeof raw.unlockedSkins[0] !== 'string' || !raw.unlockedSkins.every((s) => typeof s === 'string' && VALID_SKIN_IDS.includes(s as BirdSkinId))) {
     issues.push('unlockedSkins');
   }
   if (typeof raw.selectedSkin !== 'string' || !VALID_SKIN_IDS.includes(raw.selectedSkin as BirdSkinId) || (Array.isArray(raw.unlockedSkins) && !raw.unlockedSkins.includes(raw.selectedSkin))) {
@@ -809,7 +809,7 @@ export async function syncUserOnSignIn(
           emailVerified: Boolean(user.emailVerified),
           tokenEmailVerified,
           hasCreatedAtTs: isFirestoreTimestamp(existingRaw!.createdAt),
-          skinsCountOk: mergedUnlockedSkins.length >= 1 && mergedUnlockedSkins.length <= 21,
+          skinsCountOk: mergedUnlockedSkins.length >= 1 && mergedUnlockedSkins.length <= VALID_SKIN_IDS.length,
           skinsValidOk: badSkins.length === 0,
           skinOk: mergedUnlockedSkins.includes(nextSelectedSkin),
           mapsCountOk: mergedUnlockedMaps.length >= 1 && mergedUnlockedMaps.length <= 10,

@@ -53,10 +53,16 @@ import { getBossDef, type BossAttackKind, type BossDef } from './bosses';
 import { TRANSLATIONS } from './i18n';
 import { drawBirdSprite, drawBossSprite, drawCoinSprite, drawPowerUpSprite } from './sprites';
 import { DEFAULT_GRAPHICS } from './storage';
-import { BATTLE_MAX_LIVES } from './multiplayer';
+import {
+  ARENA_AUTO_FIRE_INTERVAL,
+  ARENA_MAX_LIVES,
+  BATTLE_MAX_LIVES,
+  type PartyMinigameId,
+} from './multiplayer';
 import { DEFAULT_PHYSICS_MULTIPLIERS, type ModPhysicsTweaks } from './mods';
 import type {
   AdventureLevelDef,
+  ArenaTeam,
   BirdSkin,
   BirdSkinId,
   GameMapDef,
@@ -139,6 +145,15 @@ interface ActiveBeam {
   width: number;
   life: number;
   maxLife: number;
+}
+
+interface ArenaProjectile {
+  x: number;
+  y: number;
+  vx: number;
+  team: ArenaTeam;
+  ownerId: string;
+  fromLocal: boolean;
 }
 
 interface Coin {
@@ -225,6 +240,7 @@ interface EngineCallbacks {
     alive: boolean;
     activePowerUp: PowerUpType | null;
     lives?: number;
+    team?: ArenaTeam;
     raceProgress?: number;
     raceLap?: number;
     raceFinished?: boolean;
@@ -232,6 +248,7 @@ interface EngineCallbacks {
   }) => void;
   onStealRequest?: (targetId: string, powerType: PowerUpType) => void;
   onLaserFire?: (targetId: string) => void;
+  onArenaBotHit?: (botId: string) => void;
 }
 
 interface RGB {
@@ -608,6 +625,23 @@ export class PixelWingEngine {
   private raceFinished = false;
   private raceFinishMs = 0;
 
+  // Arena 2v2 state
+  private arenaTeam: ArenaTeam = 'blue';
+  private arenaLives = ARENA_MAX_LIVES;
+  private arenaHitsLanded = 0;
+  private arenaFireTimer = 0.65;
+  private arenaProjectiles: ArenaProjectile[] = [];
+  private arenaRivalFireTimers = new Map<string, number>();
+  private arenaWinnerTeam: ArenaTeam | null = null;
+  private arenaSavedBirdX: number | null = null;
+
+  // Embedded Party Mode minigame state
+  private partyVariant: PartyMinigameId | null = null;
+  private partyTimeLeft = 0;
+  private partyScore = 0;
+  private partyCoinSpawnTimer = 0;
+  private partyWinnerFlag = false;
+
   // Boss & Boss Rush state
   private bossActive = false;
   private bossRush = false;
@@ -756,7 +790,7 @@ export class PixelWingEngine {
     this.viewHeight = next.viewHeight;
     this.viewOffsetY = next.viewOffsetY;
     this.viewBottomPad = next.viewBottomPad;
-    this.birdX = next.birdX;
+    this.birdX = this.mpMode === 'arena' ? this.getArenaPlayerX(this.arenaTeam, 0) : next.birdX;
     this.applyCanvasResolution();
 
     for (const p of this.pipes) p.x += deltaX;
@@ -900,6 +934,7 @@ export class PixelWingEngine {
       existing.alive = player.alive;
       existing.activePowerUp = player.activePowerUp;
       existing.lives = player.lives;
+      if (player.team) existing.team = player.team;
       existing.isBot = player.isBot;
       existing.botDifficulty = player.botDifficulty;
       existing.raceProgress = player.raceProgress;
@@ -1132,6 +1167,98 @@ export class PixelWingEngine {
     this.emitHud(true);
   }
 
+  public startArenaMatch(team: ArenaTeam, seed?: number) {
+    this.adventureLevel = null;
+    this.bossActive = false;
+    this.bossRush = false;
+    this.bossDef = null;
+    this.raceLevel = null;
+    this.partyVariant = null;
+    this.mpMode = 'arena';
+    this.arenaTeam = team;
+    this.arenaLives = ARENA_MAX_LIVES;
+    this.arenaHitsLanded = 0;
+    this.arenaFireTimer = 0.65;
+    this.arenaProjectiles = [];
+    this.arenaRivalFireTimers.clear();
+    this.arenaWinnerTeam = null;
+    if (this.arenaSavedBirdX === null) {
+      this.arenaSavedBirdX = this.birdX;
+    }
+    if (typeof seed === 'number') {
+      this.setMatchSeed(seed);
+    }
+    this.resetWorld();
+    this.birdX = this.getArenaPlayerX(this.arenaTeam, 0);
+    this.gameState = 'READY';
+    this.emitHud(true);
+  }
+
+  public startPartyMinigame(variant: PartyMinigameId, opts?: { team?: ArenaTeam; seed?: number }) {
+    this.adventureLevel = null;
+    this.bossActive = false;
+    this.bossRush = false;
+    this.bossDef = null;
+    this.raceLevel = null;
+    this.partyVariant = variant;
+    this.partyTimeLeft = variant === 'race' ? 45 : variant === 'arena' ? 35 : 15;
+    this.partyScore = 0;
+    this.partyCoinSpawnTimer = 0.35;
+    this.partyWinnerFlag = false;
+    if (typeof opts?.seed === 'number') {
+      this.setMatchSeed(opts.seed);
+    }
+    if (variant === 'race') {
+      this.mpMode = 'race';
+      this.raceSpawnIndex = 0;
+      this.raceTotalPlayers = Math.max(2, this.rivals.size + 1);
+      this.resetWorld();
+      this.raceTargetDist = 1350;
+    } else if (variant === 'arena') {
+      this.mpMode = 'arena';
+      this.arenaTeam = opts?.team ?? 'blue';
+      this.arenaLives = ARENA_MAX_LIVES;
+      this.arenaHitsLanded = 0;
+      this.arenaFireTimer = 0.6;
+      this.arenaProjectiles = [];
+      this.arenaRivalFireTimers.clear();
+      this.arenaWinnerTeam = null;
+      if (this.arenaSavedBirdX === null) {
+        this.arenaSavedBirdX = this.birdX;
+      }
+      this.resetWorld();
+      this.birdX = this.getArenaPlayerX(this.arenaTeam, 0);
+    } else {
+      this.mpMode = 'classic';
+      this.resetWorld();
+      if (variant === 'coin_rain') {
+        this.nextPowerUpPipe = 999;
+      }
+    }
+    this.gameState = 'READY';
+    this.emitHud(true);
+  }
+
+  public clearPartyMinigame() {
+    this.partyVariant = null;
+    this.partyTimeLeft = 0;
+    this.partyScore = 0;
+    this.arenaProjectiles = [];
+    this.arenaRivalFireTimers.clear();
+    if (this.arenaSavedBirdX !== null) {
+      this.birdX = this.arenaSavedBirdX;
+      this.arenaSavedBirdX = null;
+    }
+  }
+
+  private getArenaPlayerX(team: ArenaTeam, slotInTeam: number): number {
+    const safeSlot = Math.max(0, Math.min(1, slotInTeam));
+    if (team === 'blue') {
+      return Math.round(this.width * (safeSlot === 0 ? 0.16 : 0.27));
+    }
+    return Math.round(this.width * (safeSlot === 0 ? 0.84 : 0.73));
+  }
+
   public clearBossMode(fallbackMap?: MapId) {
     this.bossActive = false;
     this.bossRush = false;
@@ -1350,6 +1477,21 @@ export class PixelWingEngine {
     this.raceElapsed = 0;
     this.raceFinished = false;
     this.raceFinishMs = 0;
+
+    // Arena reset
+    this.arenaLives = ARENA_MAX_LIVES;
+    this.arenaHitsLanded = 0;
+    this.arenaFireTimer = 0.65;
+    this.arenaProjectiles = [];
+    this.arenaRivalFireTimers.clear();
+    this.arenaWinnerTeam = null;
+    if (this.mpMode === 'arena') {
+      if (this.arenaSavedBirdX === null) this.arenaSavedBirdX = this.birdX;
+      this.birdX = this.getArenaPlayerX(this.arenaTeam, 0);
+    } else if (this.arenaSavedBirdX !== null) {
+      this.birdX = this.arenaSavedBirdX;
+      this.arenaSavedBirdX = null;
+    }
 
     // Boss reset
     this.bossProjectiles = [];
@@ -1689,7 +1831,32 @@ export class PixelWingEngine {
     this.pipeCountSpawned++;
     if (this.snowballCooldownPipes > 0) this.snowballCooldownPipes--;
 
-    const gapHeight = this.getCurrentGap();
+    if (this.mpMode === 'arena') {
+      const gapH = 104;
+      const topGapY = 126 + (this.rand() - 0.5) * 32;
+      const botGapY = 336 + (this.rand() - 0.5) * 32;
+      const pipeX = this.width + 18;
+      this.pipes.push({
+        x: pipeX,
+        baseGapY: topGapY,
+        gapY: topGapY,
+        gapHeight: gapH,
+        extraGaps: [{ gapY: botGapY, gapHeight: gapH }],
+        passed: false,
+        moving: false,
+        moveAmp: 0,
+        moveSpeed: 0,
+        movePhase: 0,
+      });
+      return;
+    }
+
+    const gapHeight =
+      this.partyVariant === 'reflex_turbo'
+        ? Math.max(92, this.getCurrentGap() - 26)
+        : this.partyVariant === 'coin_rain'
+          ? Math.min(182, this.getCurrentGap() + 26)
+          : this.getCurrentGap();
     const minGapY = 64 + gapHeight / 2;
     const maxGapY = PLAY_HEIGHT - 54 - gapHeight / 2;
     const baseGapY = minGapY + this.rand() * Math.max(20, maxGapY - minGapY);
@@ -1918,9 +2085,10 @@ export class PixelWingEngine {
       vy: this.birdVy,
       angle: this.birdAngle,
       score: this.score,
-      alive: false,
+      alive: this.mpMode === 'arena' ? this.arenaLives > 0 : false,
       activePowerUp: null,
       ...(this.mpMode === 'battle' ? { lives: 0 } : {}),
+      ...(this.mpMode === 'arena' ? { lives: this.arenaLives, team: this.arenaTeam } : {}),
     });
     const adv = this.adventureLevel;
     const advPayload = adv
@@ -1948,18 +2116,59 @@ export class PixelWingEngine {
         })()
       : undefined;
     const rankInfo = this.mpMode === 'race' ? this.getRaceRank() : null;
+    const arenaResult =
+      this.mpMode === 'arena'
+        ? (() => {
+            const winTeam: ArenaTeam =
+              this.arenaWinnerTeam ?? (this.arenaLives > 0 ? this.arenaTeam : this.arenaTeam === 'blue' ? 'red' : 'blue');
+            return {
+              team: this.arenaTeam,
+              winnerTeam: winTeam,
+              victory: winTeam === this.arenaTeam,
+              livesLeft: this.arenaLives,
+              maxLives: ARENA_MAX_LIVES,
+              hitsLanded: this.arenaHitsLanded,
+            };
+          })()
+        : undefined;
+    const partyResult = this.partyVariant
+      ? (() => {
+          let finalScore = this.partyScore;
+          let won: boolean | undefined;
+          if (this.partyVariant === 'coin_rain') finalScore = Math.max(this.coins, this.partyScore);
+          else if (this.partyVariant === 'pipe_sprint') finalScore = this.pipesCleared;
+          else if (this.partyVariant === 'reflex_turbo') finalScore = Math.max(this.score, this.partyScore);
+          else if (this.partyVariant === 'race') {
+            const pos = rankInfo?.position ?? 2;
+            const total = Math.max(2, rankInfo?.total ?? 2);
+            finalScore = Math.max(2, (total - pos + 1) * 6 + Math.floor(this.score / 2));
+            won = pos === 1;
+          } else if (this.partyVariant === 'arena') {
+            const isWin = arenaResult ? arenaResult.victory : this.partyWinnerFlag;
+            finalScore = (isWin ? 14 : 4) + this.arenaHitsLanded * 3 + this.arenaLives * 2;
+            won = isWin;
+          }
+          return {
+            variant: this.partyVariant,
+            score: finalScore,
+            won,
+          };
+        })()
+      : undefined;
     this.callbacks.onGameOver({
       score: this.score,
       pipesCleared: this.pipesCleared,
       coins: this.coins,
       medal: calculateMedal(this.score),
-      isNewBest: adv || this.bossActive || this.mpMode === 'race' ? false : isNewBest,
+      isNewBest: adv || this.bossActive || this.mpMode === 'race' || this.mpMode === 'arena' || this.partyVariant ? false : isNewBest,
       maxStreak: this.maxStreak,
       adventure: advPayload,
       battle:
         this.mpMode === 'battle'
           ? { livesLeft: this.battleLives, maxLives: BATTLE_MAX_LIVES }
           : undefined,
+      arena: arenaResult,
+      partyMinigame: partyResult,
       race:
         this.mpMode === 'race' && rankInfo
           ? {
@@ -2157,7 +2366,7 @@ export class PixelWingEngine {
       }
       if (this.birdY + BIRD_RADIUS_Y >= PLAY_HEIGHT) {
         this.birdY = PLAY_HEIGHT - BIRD_RADIUS_Y;
-        if (this.mpMode === 'race') {
+        if (this.mpMode === 'race' || this.mpMode === 'arena') {
           this.triggerRaceBounce(-220);
         } else if (this.bossActive) {
           this.birdVy = -220;
@@ -2168,6 +2377,10 @@ export class PixelWingEngine {
         } else if (this.shieldStack.length > 0) {
           this.triggerShieldBreak();
           this.birdVy = -260;
+        } else if (this.partyVariant) {
+          this.birdVy = -210;
+          this.invulnTimer = 0.7;
+          arcadeAudio.hit();
         } else {
           this.triggerGameOver();
           return;
@@ -2178,6 +2391,41 @@ export class PixelWingEngine {
       this.emitHud(true);
     }
 
+    // ---- Embedded Party Mode minigame countdown & coin storm ----
+    if (this.partyVariant && this.gameState === 'PLAYING') {
+      this.partyTimeLeft = Math.max(0, this.partyTimeLeft - dt);
+      if (this.partyVariant === 'coin_rain') {
+        this.partyCoinSpawnTimer -= dt;
+        if (this.partyCoinSpawnTimer <= 0) {
+          this.partyCoinSpawnTimer = 0.34;
+          const cy = 62 + this.rand() * (PLAY_HEIGHT - 124);
+          this.coinsList.push({
+            x: this.width + 16,
+            y: cy,
+            baseY: cy,
+            collected: false,
+            phase: this.rand() * Math.PI * 2,
+            magnetized: false,
+          });
+        }
+      }
+      if (this.partyTimeLeft <= 0 && this.partyVariant !== 'arena') {
+        this.gameState = 'GAME_OVER';
+        this.deathFallDone = true;
+        this.birdVy = 0;
+        arcadeAudio.raceFinish();
+        this.emitHud(true);
+        this.finalizeGameOver();
+        return;
+      }
+    }
+
+    // ---- Arena 2v2 auto-fire projectiles & team victory check ----
+    if (this.mpMode === 'arena' && this.gameState === 'PLAYING') {
+      this.updateArenaCombat(dt);
+      if (this.gameState !== 'PLAYING') return;
+    }
+
     // ---- Boss Battle & Boss Rush arena update ----
     if (this.bossActive) {
       this.updateBossArena(dt, worldSpeed);
@@ -2186,9 +2434,10 @@ export class PixelWingEngine {
       return;
     }
 
-    // ---- Race Mode 3-lap A -> B -> A -> B update ----
+    // ---- Race Mode 3-lap A -> B -> A -> B update (1 lap in Party) ----
     if (this.mpMode === 'race') {
       this.raceElapsed += dt;
+      const targetLaps = this.partyVariant === 'race' ? 1 : RACE_TOTAL_LAPS;
       if (this.raceTurnTimer > 0) {
         this.raceTurnTimer = Math.max(0, this.raceTurnTimer - dt);
         if (this.raceTurnTimer === 0) {
@@ -2201,7 +2450,7 @@ export class PixelWingEngine {
       } else {
         this.raceLapDist += worldSpeed * dt;
         if (this.raceLapDist >= this.raceTargetDist) {
-          if (this.raceLap >= RACE_TOTAL_LAPS) {
+          if (this.raceLap >= targetLaps) {
             this.raceFinished = true;
             this.raceFinishMs = Math.round(this.raceElapsed * 1000);
             this.gameState = 'GAME_OVER';
@@ -2245,7 +2494,8 @@ export class PixelWingEngine {
 
     if (!this.adventureLevel && this.mpMode !== 'race') {
       const lastPipe = this.pipes[this.pipes.length - 1];
-      if (!lastPipe || lastPipe.x <= this.width - PIPE_SPACING) {
+      const pipeGapDist = this.mpMode === 'arena' ? 275 : this.partyVariant === 'pipe_sprint' ? 182 : PIPE_SPACING;
+      if (!lastPipe || lastPipe.x <= this.width - pipeGapDist) {
         this.spawnPipe();
       }
     }
@@ -2267,6 +2517,14 @@ export class PixelWingEngine {
         if (!inBattleRespawn) {
           this.pipesCleared++;
           this.score++;
+          if (this.partyVariant === 'reflex_turbo') {
+            const distFromCenter = Math.abs(this.birdY - p.gapY);
+            const bonus = distFromCenter <= 18 ? 2 : 1;
+            this.partyScore += bonus;
+            if (bonus === 2) {
+              this.addFloatingText(this.birdX, this.birdY - 22, '+2 PERFECT', '#fde047');
+            }
+          }
           arcadeAudio.score();
           this.checkLiveNewBest();
           this.emitHud(true);
@@ -2284,7 +2542,7 @@ export class PixelWingEngine {
               this.birdY + BIRD_RADIUS_Y <= g.gapY + g.gapHeight / 2,
           );
           if (!insideAnyGap) {
-            if (this.mpMode === 'race') {
+            if (this.mpMode === 'race' || this.mpMode === 'arena' || this.partyVariant) {
               // Find closest gap center to bounce safely toward it
               const nearest = gaps.reduce((best, g) =>
                 Math.abs(g.gapY - this.birdY) < Math.abs(best.gapY - this.birdY) ? g : best,
@@ -2441,24 +2699,31 @@ export class PixelWingEngine {
     }
 
     if (this.mpMode === 'race') {
-      // Target rival immediately behind us in Race progress (or nearest behind)
+      // Target closest rival AHEAD in Race progress; only shoot BEHIND if in 1st place!
       const selfProg = this.getRaceTotalProgress();
-      let bestTarget: RivalRender | null = null;
-      let bestProg = -1;
+      let bestAhead: RivalRender | null = null;
+      let bestAheadProg = Number.POSITIVE_INFINITY;
+      let bestBehind: RivalRender | null = null;
+      let bestBehindProg = -1;
       for (const r of this.rivals.values()) {
         if (r.raceFinished) continue;
         const rp = r.raceProgress ?? 0;
-        if (rp <= selfProg && rp > bestProg) {
-          bestProg = rp;
-          bestTarget = r;
+        if (rp > selfProg && rp < bestAheadProg) {
+          bestAheadProg = rp;
+          bestAhead = r;
+        } else if (rp <= selfProg && rp > bestBehindProg) {
+          bestBehindProg = rp;
+          bestBehind = r;
         }
       }
-      const beamColor = '#22d3ee';
+      const target = bestAhead ?? bestBehind;
+      const shootingForward = Boolean(bestAhead);
+      const beamColor = shootingForward ? '#22d3ee' : '#facc15';
       this.activeBeams.push({
-        x1: this.birdX - 10,
+        x1: shootingForward ? this.birdX + 12 : this.birdX - 12,
         y1: this.birdY,
-        x2: Math.max(10, this.birdX - 150),
-        y2: bestTarget ? bestTarget.y : this.birdY,
+        x2: shootingForward ? Math.min(this.width - 12, this.birdX + 195) : Math.max(10, this.birdX - 160),
+        y2: target ? target.y : this.birdY,
         color: beamColor,
         coreColor: '#ffffff',
         width: 7,
@@ -2466,19 +2731,190 @@ export class PixelWingEngine {
         maxLife: 0.36,
       });
       arcadeAudio.laserFire();
-      if (bestTarget) {
-        this.callbacks.onLaserFire?.(bestTarget.id);
-        this.addFloatingText(this.birdX, this.birdY - 20, `${t.itemLaser}!`, '#67e8f9');
+      if (target) {
+        this.callbacks.onLaserFire?.(target.id);
+        this.addFloatingText(this.birdX, this.birdY - 20, `${t.itemLaser}!`, shootingForward ? '#67e8f9' : '#fde047');
       } else {
         this.addFloatingText(this.birdX, this.birdY - 20, t.itemLaser.toUpperCase(), '#67e8f9');
       }
-      this.emitParticles(this.birdX - 14, this.birdY, '#22d3ee', 10, 120);
+      this.emitParticles(this.birdX + (shootingForward ? 14 : -14), this.birdY, beamColor, 10, 120);
       return;
     }
 
     arcadeAudio.laserFire();
     this.emitParticles(this.birdX, this.birdY, '#22d3ee', 12, 130);
     this.addFloatingText(this.birdX, this.birdY - 18, t.itemLaser.toUpperCase(), '#67e8f9');
+  }
+
+  private getArenaRivalScreenPos(r: RivalRender, idxInTeam: number): { x: number; y: number } {
+    const rTeam: ArenaTeam = r.team === 'red' || r.team === 'blue' ? r.team : this.arenaTeam === 'blue' ? 'red' : 'blue';
+    const slot = rTeam === this.arenaTeam ? 1 : idxInTeam % 2;
+    return { x: this.getArenaPlayerX(rTeam, slot), y: r.y };
+  }
+
+  private updateArenaCombat(dt: number) {
+    // 1. Local player auto-fire toward enemy side
+    if (this.arenaLives > 0) {
+      this.arenaFireTimer -= dt;
+      if (this.arenaFireTimer <= 0) {
+        this.arenaFireTimer = ARENA_AUTO_FIRE_INTERVAL;
+        const dir = this.arenaTeam === 'blue' ? 1 : -1;
+        this.arenaProjectiles.push({
+          x: this.birdX + dir * 16,
+          y: this.birdY,
+          vx: dir * 320,
+          team: this.arenaTeam,
+          ownerId: 'self',
+          fromLocal: true,
+        });
+        arcadeAudio.laserFire();
+      }
+    }
+
+    // 2. Rival auto-fire timers (bots & remote synced rivals)
+    let blueIdx = 0;
+    let redIdx = 0;
+    const rivalPositions = new Map<string, { x: number; y: number; team: ArenaTeam }>();
+    for (const r of this.rivals.values()) {
+      const rTeam: ArenaTeam = r.team === 'red' || r.team === 'blue' ? r.team : this.arenaTeam === 'blue' ? 'red' : 'blue';
+      const slot = rTeam === 'blue' ? blueIdx++ : redIdx++;
+      const pos = this.getArenaRivalScreenPos(r, slot);
+      rivalPositions.set(r.id, { ...pos, team: rTeam });
+      if (!r.alive || (r.lives ?? ARENA_MAX_LIVES) <= 0) continue;
+      const prev = this.arenaRivalFireTimers.get(r.id) ?? 0.8 + (slot * 0.25);
+      const next = prev - dt;
+      if (next <= 0) {
+        this.arenaRivalFireTimers.set(r.id, ARENA_AUTO_FIRE_INTERVAL + (r.isBot ? 0.18 : 0));
+        const dir = rTeam === 'blue' ? 1 : -1;
+        this.arenaProjectiles.push({
+          x: pos.x + dir * 16,
+          y: pos.y,
+          vx: dir * 305,
+          team: rTeam,
+          ownerId: r.id,
+          fromLocal: false,
+        });
+      } else {
+        this.arenaRivalFireTimers.set(r.id, next);
+      }
+    }
+
+    // 3. Move projectiles & resolve collisions with pipes, local bird, and enemy bots
+    for (let i = this.arenaProjectiles.length - 1; i >= 0; i--) {
+      const proj = this.arenaProjectiles[i];
+      proj.x += proj.vx * dt;
+      if (proj.x < -16 || proj.x > this.width + 16) {
+        this.arenaProjectiles.splice(i, 1);
+        continue;
+      }
+
+      // Blocked by solid pipe segments (passes cleanly through the 2 open gaps)
+      let hitSolidPipe = false;
+      for (const p of this.pipes) {
+        if (proj.x >= p.x && proj.x <= p.x + PIPE_WIDTH) {
+          const gaps = this.getPipeGaps(p);
+          const inGap = gaps.some((g) => proj.y >= g.gapY - g.gapHeight / 2 && proj.y <= g.gapY + g.gapHeight / 2);
+          if (!inGap) {
+            hitSolidPipe = true;
+            break;
+          }
+        }
+      }
+      if (hitSolidPipe) {
+        this.emitParticles(proj.x, proj.y, proj.team === 'blue' ? '#38bdf8' : '#fb7185', 4, 80);
+        this.arenaProjectiles.splice(i, 1);
+        continue;
+      }
+
+      // Hit local player (enemy projectile only)
+      if (proj.team !== this.arenaTeam && this.arenaLives > 0 && this.invulnTimer <= 0) {
+        const dx = proj.x - this.birdX;
+        const dy = proj.y - this.birdY;
+        if (dx * dx + dy * dy <= 16 * 16) {
+          this.arenaProjectiles.splice(i, 1);
+          this.arenaLives = Math.max(0, this.arenaLives - 1);
+          this.invulnTimer = 1.25;
+          if (this.graphics.screenShake) {
+            this.shakeTimer = 0.22;
+            this.shakeIntensity = 6;
+            this.flashAlpha = 0.45;
+          }
+          this.flashColor = '#fb7185';
+          arcadeAudio.hit();
+          this.emitParticles(this.birdX, this.birdY, '#fb7185', 14, 150);
+          this.addFloatingText(this.birdX, this.birdY - 22, '-1 ♥', '#fda4af');
+          this.emitHud(true);
+          continue;
+        }
+      }
+
+      // Hit enemy bots (or visual feedback on enemy players)
+      let hitEnemy = false;
+      for (const r of this.rivals.values()) {
+        if (!r.alive || (r.lives ?? ARENA_MAX_LIVES) <= 0) continue;
+        const pos = rivalPositions.get(r.id);
+        if (!pos || pos.team === proj.team) continue;
+        const dx = proj.x - pos.x;
+        const dy = proj.y - pos.y;
+        if (dx * dx + dy * dy <= 16 * 16) {
+          hitEnemy = true;
+          this.emitParticles(pos.x, pos.y, pos.team === 'blue' ? '#38bdf8' : '#fb7185', 10, 125);
+          if (proj.fromLocal) {
+            this.arenaHitsLanded += 1;
+            this.score += 1;
+            arcadeAudio.score();
+          }
+          if (r.isBot) {
+            const nextLives = Math.max(0, (r.lives ?? ARENA_MAX_LIVES) - 1);
+            r.lives = nextLives;
+            if (nextLives <= 0) r.alive = false;
+            this.callbacks.onArenaBotHit?.(r.id);
+          }
+          break;
+        }
+      }
+      if (hitEnemy) {
+        this.arenaProjectiles.splice(i, 1);
+      }
+    }
+
+    // 4. Evaluate team survival victory / defeat
+    const counts = this.getArenaTeamCounts();
+    if (counts.blueAlive === 0 || counts.redAlive === 0 || (this.partyVariant === 'arena' && this.partyTimeLeft <= 0)) {
+      if (counts.blueAlive === 0 && counts.redAlive > 0) {
+        this.arenaWinnerTeam = 'red';
+      } else if (counts.redAlive === 0 && counts.blueAlive > 0) {
+        this.arenaWinnerTeam = 'blue';
+      } else {
+        this.arenaWinnerTeam = counts.blueAlive >= counts.redAlive ? 'blue' : 'red';
+      }
+      this.partyWinnerFlag = this.arenaWinnerTeam === this.arenaTeam;
+      this.gameState = 'GAME_OVER';
+      this.deathFallDone = true;
+      this.birdVy = 0;
+      arcadeAudio.raceFinish();
+      this.emitHud(true);
+      this.finalizeGameOver();
+    }
+  }
+
+  private getArenaTeamCounts(): { blueAlive: number; blueTotal: number; redAlive: number; redTotal: number } {
+    let blueAlive = this.arenaTeam === 'blue' && this.arenaLives > 0 ? 1 : 0;
+    let blueTotal = this.arenaTeam === 'blue' ? 1 : 0;
+    let redAlive = this.arenaTeam === 'red' && this.arenaLives > 0 ? 1 : 0;
+    let redTotal = this.arenaTeam === 'red' ? 1 : 0;
+    for (const r of this.rivals.values()) {
+      const t: ArenaTeam = r.team === 'red' || r.team === 'blue' ? r.team : this.arenaTeam === 'blue' ? 'red' : 'blue';
+      const isAlive = r.alive && (r.lives ?? ARENA_MAX_LIVES) > 0;
+      if (t === 'blue') {
+        blueTotal++;
+        if (isAlive) blueAlive++;
+      } else {
+        redTotal++;
+        if (isAlive) redAlive++;
+      }
+    }
+    return { blueAlive, blueTotal, redAlive, redTotal };
   }
 
   private damageBossPlayer() {
@@ -3054,6 +3490,7 @@ export class PixelWingEngine {
           alive: true,
           activePowerUp: this.getActiveLanPowerUp(),
           ...(this.mpMode === 'battle' ? { lives: this.battleLives } : {}),
+          ...(this.mpMode === 'arena' ? { lives: this.arenaLives, team: this.arenaTeam } : {}),
           ...(this.mpMode === 'race'
             ? {
                 raceProgress: this.getRaceTotalProgress(),
@@ -3081,6 +3518,13 @@ export class PixelWingEngine {
     const advGoalCur = adv ? this.getAdventureGoalCurrent() : 0;
     const battleRespawnSec = this.battleRespawnTimer > 0 ? Math.ceil(this.battleRespawnTimer) : 0;
     const battleKey = this.mpMode === 'battle' ? `b:${this.battleLives}:${battleRespawnSec}` : '';
+    const arenaCounts = this.mpMode === 'arena' ? this.getArenaTeamCounts() : null;
+    const arenaKey =
+      this.mpMode === 'arena' && arenaCounts
+        ? `a:${this.arenaTeam}:${this.arenaLives}:${arenaCounts.blueAlive}:${arenaCounts.redAlive}:${this.arenaHitsLanded}`
+        : '';
+    const partySec = this.partyVariant ? Math.ceil(this.partyTimeLeft) : 0;
+    const partyKey = this.partyVariant ? `p:${this.partyVariant}:${partySec}:${this.partyScore}` : '';
     const raceInfo = this.mpMode === 'race' ? this.getRaceRank() : null;
     const raceLegPct = this.mpMode === 'race' ? Math.round((this.raceLapDist / Math.max(1, this.raceTargetDist)) * 100) : 0;
     const raceKey =
@@ -3090,7 +3534,7 @@ export class PixelWingEngine {
     const bossKey = this.bossActive
       ? `boss:${this.bossWorld}:${this.bossHp}:${this.bossPlayerHearts}:${this.bossTransitionTimer > 0 ? 1 : 0}`
       : '';
-    const key = `${this.gameState}|${this.score}|${this.pipesCleared}|${this.coins}|${this.coinStreak}|${speedLevel}|${timePhase}|${shieldCharges}|${shieldKind}|${magnetDisplay.toFixed(1)}|${slowmoDisplay.toFixed(1)}|${turboDisplay.toFixed(1)}|${laserSlowDisplay.toFixed(1)}|${battleKey}|${raceKey}|${bossKey}|${adv ? `${adv.index}:${Math.floor(advDist / 20)}:${advGoalCur}` : ''}`;
+    const key = `${this.gameState}|${this.score}|${this.pipesCleared}|${this.coins}|${this.coinStreak}|${speedLevel}|${timePhase}|${shieldCharges}|${shieldKind}|${magnetDisplay.toFixed(1)}|${slowmoDisplay.toFixed(1)}|${turboDisplay.toFixed(1)}|${laserSlowDisplay.toFixed(1)}|${battleKey}|${arenaKey}|${partyKey}|${raceKey}|${bossKey}|${adv ? `${adv.index}:${Math.floor(advDist / 20)}:${advGoalCur}` : ''}`;
     if (!force && key === this.lastHudKey) return;
     this.lastHudKey = key;
 
@@ -3122,11 +3566,36 @@ export class PixelWingEngine {
               respawnCooldown: this.battleRespawnTimer > 0 ? this.battleRespawnTimer : undefined,
             }
           : undefined,
+      arena:
+        this.mpMode === 'arena' && arenaCounts
+          ? {
+              team: this.arenaTeam,
+              lives: this.arenaLives,
+              maxLives: ARENA_MAX_LIVES,
+              blueAlive: arenaCounts.blueAlive,
+              blueTotal: arenaCounts.blueTotal,
+              redAlive: arenaCounts.redAlive,
+              redTotal: arenaCounts.redTotal,
+              hitsLanded: this.arenaHitsLanded,
+            }
+          : undefined,
+      partyMinigame: this.partyVariant
+        ? {
+            variant: this.partyVariant,
+            timeLeft: this.partyTimeLeft,
+            score:
+              this.partyVariant === 'coin_rain'
+                ? this.coins
+                : this.partyVariant === 'pipe_sprint'
+                  ? this.pipesCleared
+                  : this.score,
+          }
+        : undefined,
       race:
         this.mpMode === 'race' && raceInfo
           ? {
-              lap: Math.min(RACE_TOTAL_LAPS, this.raceLap),
-              totalLaps: RACE_TOTAL_LAPS,
+              lap: Math.min(this.partyVariant === 'race' ? 1 : RACE_TOTAL_LAPS, this.raceLap),
+              totalLaps: this.partyVariant === 'race' ? 1 : RACE_TOTAL_LAPS,
               direction: this.raceDirection,
               turning: this.raceTurnTimer > 0,
               legProgress: Math.max(0, Math.min(1, this.raceLapDist / Math.max(1, this.raceTargetDist))),
@@ -3565,22 +4034,56 @@ export class PixelWingEngine {
     // Ground scrolling layer
     this.drawGround(ctx);
 
+    // Arena 2v2 center line divider & auto-fire projectiles
+    if (this.mpMode === 'arena') {
+      const midX = Math.round(this.width / 2);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.25)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 8]);
+      ctx.beginPath();
+      ctx.moveTo(midX, 0);
+      ctx.lineTo(midX, PLAY_HEIGHT);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      for (const proj of this.arenaProjectiles) {
+        ctx.save();
+        ctx.fillStyle = proj.team === 'blue' ? '#38bdf8' : '#fb7185';
+        ctx.fillRect(Math.round(proj.x - 8), Math.round(proj.y - 3), 16, 6);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(Math.round(proj.x - 4), Math.round(proj.y - 1), 8, 2);
+        ctx.restore();
+      }
+    }
+
     // LAN Rival birds (drawn behind local bird so your own bird stays crisp)
     if (this.rivals.size > 0) {
       const rivalFrame = Math.floor(this.elapsed * 9) % 3;
+      let arenaBlueSlot = 0;
+      let arenaRedSlot = 0;
       for (const r of this.rivals.values()) {
-        const rx = Math.round(this.birdX + r.xOffset);
+        const rTeam: ArenaTeam =
+          r.team === 'red' || r.team === 'blue' ? r.team : this.arenaTeam === 'blue' ? 'red' : 'blue';
+        let rx = Math.round(this.birdX + r.xOffset);
+        if (this.mpMode === 'arena') {
+          const slot = rTeam === 'blue' ? arenaBlueSlot++ : arenaRedSlot++;
+          rx = Math.round(this.getArenaRivalScreenPos(r, slot).x);
+        }
         const ry = Math.round(r.y);
+        const faceLeft = this.mpMode === 'arena' && rTeam === 'red';
         ctx.save();
-        ctx.globalAlpha = r.alive ? 0.72 : 0.25;
-        ctx.strokeStyle = r.color;
+        ctx.globalAlpha = r.alive ? 0.85 : 0.22;
+        ctx.strokeStyle = this.mpMode === 'arena' ? (rTeam === 'blue' ? '#38bdf8' : '#fb7185') : r.color;
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(rx, ry, 18, 0, Math.PI * 2);
         ctx.stroke();
 
         ctx.translate(rx, ry);
-        ctx.rotate(r.angle);
+        if (faceLeft) ctx.scale(-1, 1);
+        ctx.rotate(faceLeft ? -r.angle : r.angle);
         drawBirdSprite(ctx, rivalFrame, BIRD_SKIN_MAP[r.skinId] || BIRD_SKIN_MAP.classic, 2);
         ctx.restore();
 
@@ -3593,13 +4096,13 @@ export class PixelWingEngine {
         ctx.textAlign = 'center';
         ctx.fillStyle = '#0f172a';
         const label =
-          this.mpMode === 'battle' && typeof r.lives === 'number'
+          (this.mpMode === 'battle' || this.mpMode === 'arena') && typeof r.lives === 'number'
             ? `${r.alias.slice(0, 8)} ${'♥'.repeat(Math.max(0, Math.min(3, r.lives)))}`
             : this.mpMode === 'race' && typeof r.raceLap === 'number'
               ? `${r.alias.slice(0, 7)} L${Math.min(3, r.raceLap)}`
               : r.alias.slice(0, 10);
         ctx.fillText(label, 1, -23);
-        ctx.fillStyle = r.color;
+        ctx.fillStyle = this.mpMode === 'arena' ? (rTeam === 'blue' ? '#7dd3fc' : '#fda4af') : r.color;
         ctx.fillText(label, 0, -24);
         if (r.alive && r.activePowerUp) {
           const pColor =
@@ -3691,7 +4194,9 @@ export class PixelWingEngine {
         ctx.globalAlpha = 0.72 + 0.18 * Math.sin(this.elapsed * 14);
       }
       ctx.translate(Math.round(this.birdX), Math.round(this.birdY));
-      ctx.rotate(this.birdAngle);
+      const flipLocalArena = this.mpMode === 'arena' && this.arenaTeam === 'red';
+      if (flipLocalArena) ctx.scale(-1, 1);
+      ctx.rotate(flipLocalArena ? -this.birdAngle : this.birdAngle);
       drawBirdSprite(ctx, frame, this.modSkinOverride ?? BIRD_SKIN_MAP[this.skinId], 2);
       ctx.restore();
     }

@@ -429,6 +429,59 @@ export const BIRD_SKINS: BirdSkin[] = [
     beakDark: '#ca8a04',
     outline: '#140924',
   },
+  // Homenajes estilo aves furiosas (tienda con monedas, nombres originales)
+  {
+    id: 'angry_red',
+    name: 'Cardenal Furioso',
+    cost: 180,
+    body: '#dc2626',
+    bodyDark: '#991b1b',
+    bodyLight: '#f87171',
+    belly: '#fef3c7',
+    wing: '#b91c1c',
+    beak: '#f59e0b',
+    beakDark: '#b45309',
+    outline: '#1f0b0b',
+  },
+  {
+    id: 'angry_yellow',
+    name: 'Rayo Amarillo',
+    cost: 220,
+    body: '#facc15',
+    bodyDark: '#ca8a04',
+    bodyLight: '#fef08a',
+    belly: '#fefce8',
+    wing: '#eab308',
+    beak: '#f97316',
+    beakDark: '#c2410c',
+    outline: '#1c1917',
+  },
+  {
+    id: 'angry_black',
+    name: 'Bomba Negra',
+    cost: 260,
+    body: '#334155',
+    bodyDark: '#0f172a',
+    bodyLight: '#64748b',
+    belly: '#475569',
+    wing: '#1e293b',
+    beak: '#f59e0b',
+    beakDark: '#b45309',
+    outline: '#090d16',
+  },
+  {
+    id: 'angry_blue',
+    name: 'Azulejo Trío',
+    cost: 200,
+    body: '#0ea5e9',
+    bodyDark: '#0369a1',
+    bodyLight: '#7dd3fc',
+    belly: '#e0f2fe',
+    wing: '#0284c7',
+    beak: '#fb923c',
+    beakDark: '#c2410c',
+    outline: '#082f49',
+  },
 ];
 
 export const QUEST_BONUS_COINS = 50;
@@ -648,6 +701,6 @@ export const DISPLAY_NAME_MIN_LENGTH = 1;
 export const MAX_PLAUSIBLE_SCORE = 99999;
 export const MAX_PLAUSIBLE_COINS = 999999;
 export const STORAGE_KEY = 'pixel_wing_save_v1';
-export const APP_VERSION = '2.3.0';
+export const APP_VERSION = '3.0.0';
 export const UPDATE_SPLASH_TEXT = 'Bosses & Skins!';
 export const BUG_REPORT_URL = 'https://github.com/SlimeBloc777/pixel-wing-game/issues/new';

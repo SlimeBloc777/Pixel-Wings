@@ -9,13 +9,14 @@ import {
   LogOut,
   Play,
   Plus,
+  Shield,
   Swords,
   Users,
   Wifi,
   X,
 } from 'lucide-react';
 import type { TranslationStrings } from '../game/i18n';
-import { BATTLE_MAX_LIVES, MAX_MULTIPLAYER_BOTS } from '../game/multiplayer';
+import { ARENA_MAX_PLAYERS, BATTLE_MAX_LIVES, MAX_MULTIPLAYER_BOTS } from '../game/multiplayer';
 import type {
   BotDifficulty,
   LanRoomSnapshot,
@@ -121,9 +122,11 @@ export function LanModal({
               : t.lanModeWs;
 
   const activeRoomMode: MultiplayerMode = room?.gameMode ?? mpMode;
+  const maxBotsForMode = mpMode === 'arena' ? ARENA_MAX_PLAYERS - 1 : MAX_MULTIPLAYER_BOTS;
+  const clampedBotCount = Math.min(maxBotsForMode, botCount);
   const sortedPlayers = room
     ? [...room.players].sort((a, b) => {
-        if (activeRoomMode === 'battle') {
+        if (activeRoomMode === 'battle' || activeRoomMode === 'arena') {
           const aAlive = a.alive && (a.lives ?? 1) > 0 ? 1 : 0;
           const bAlive = b.alive && (b.lives ?? 1) > 0 ? 1 : 0;
           if (bAlive !== aAlive) return bAlive - aAlive;
@@ -190,6 +193,13 @@ export function LanModal({
       icon: <Flag className="w-3.5 h-3.5" aria-hidden="true" />,
       activeClass: 'border-cyan-400/70 bg-cyan-500/20 text-cyan-100',
     },
+    {
+      id: 'arena',
+      label: t.mpModeArena,
+      desc: t.mpModeArenaDesc,
+      icon: <Shield className="w-3.5 h-3.5" aria-hidden="true" />,
+      activeClass: 'border-indigo-400/70 bg-indigo-500/20 text-indigo-100',
+    },
   ];
 
   const selectedModeInfo = mpModeOptions.find((m) => m.id === mpMode) ?? mpModeOptions[0];
@@ -203,11 +213,13 @@ export function LanModal({
   const roomModeBadge =
     activeRoomMode === 'battle'
       ? t.mpModeBattle
-      : activeRoomMode === 'party'
-        ? t.mpModeParty
-        : activeRoomMode === 'race'
-          ? t.mpModeRace
-          : t.mpModeClassic;
+      : activeRoomMode === 'arena'
+        ? t.mpModeArena
+        : activeRoomMode === 'party'
+          ? t.mpModeParty
+          : activeRoomMode === 'race'
+            ? t.mpModeRace
+            : t.mpModeClassic;
 
   return (
     <div className="space-y-4 overflow-y-auto pr-0.5 max-h-[75dvh]">
@@ -297,10 +309,10 @@ export function LanModal({
                 </div>
               )}
 
-              {/* Classic / Battle / Race selector for Online P2P */}
+              {/* Classic / Battle / Race / Arena selector for Online P2P */}
               <div className="space-y-1.5">
                 <div className="text-xs font-medium text-slate-300">{t.mpModeLabel}</div>
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                   {mpModeOptions
                     .filter((opt) => opt.id !== 'party')
                     .map((opt) => {
@@ -322,6 +334,9 @@ export function LanModal({
                       );
                     })}
                 </div>
+                {mpMode === 'arena' && (
+                  <p className="text-[11px] text-indigo-200/90 leading-snug">{t.mpModeArenaDesc}</p>
+                )}
                 {mpMode === 'race' && (
                   <div className="pt-1 flex items-center gap-2">
                     <label htmlFor="p2p-race-track" className="text-[11px] text-slate-400 shrink-0">
@@ -420,7 +435,7 @@ export function LanModal({
               {/* Mode selector */}
               <div className="space-y-2">
                 <div className="text-xs font-medium text-slate-300">{t.mpModeLabel}</div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5" role="tablist" aria-label={t.mpModeLabel}>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5" role="tablist" aria-label={t.mpModeLabel}>
                   {mpModeOptions.map((opt) => {
                     const selected = mpMode === opt.id;
                     return (
@@ -478,24 +493,24 @@ export function LanModal({
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 text-xs font-medium text-slate-200">
                     <Bot className="w-3.5 h-3.5 text-cyan-300 shrink-0" aria-hidden="true" />
-                    <span>{t.mpBotsLabel(botCount)}</span>
+                    <span>{t.mpBotsLabel(clampedBotCount)}</span>
                   </div>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       aria-label="-"
-                      onClick={() => onChangeBotCount(Math.max(0, botCount - 1))}
+                      onClick={() => onChangeBotCount(Math.max(0, clampedBotCount - 1))}
                       className="w-6 h-6 rounded-md bg-[#17253b] hover:bg-[#203350] border border-[#2f4566] text-slate-100 text-xs font-bold inline-flex items-center justify-center"
                     >
                       −
                     </button>
                     <span className="w-5 text-center text-xs font-mono-tabular font-bold text-cyan-200">
-                      {botCount}
+                      {clampedBotCount}
                     </span>
                     <button
                       type="button"
                       aria-label="+"
-                      onClick={() => onChangeBotCount(Math.min(MAX_MULTIPLAYER_BOTS, botCount + 1))}
+                      onClick={() => onChangeBotCount(Math.min(maxBotsForMode, clampedBotCount + 1))}
                       className="w-6 h-6 rounded-md bg-[#17253b] hover:bg-[#203350] border border-[#2f4566] text-slate-100 text-xs font-bold inline-flex items-center justify-center"
                     >
                       +
@@ -506,10 +521,10 @@ export function LanModal({
                 <input
                   type="range"
                   min={0}
-                  max={MAX_MULTIPLAYER_BOTS}
+                  max={maxBotsForMode}
                   step={1}
-                  value={botCount}
-                  aria-label={t.mpBotsLabel(botCount)}
+                  value={clampedBotCount}
+                  aria-label={t.mpBotsLabel(clampedBotCount)}
                   onChange={(e) => onChangeBotCount(Number(e.target.value))}
                   className="w-full accent-cyan-400 cursor-pointer"
                 />
@@ -725,11 +740,22 @@ export function LanModal({
                           {t.mpBotTag}
                         </span>
                       )}
+                      {activeRoomMode === 'arena' && (p.team === 'blue' || p.team === 'red') && (
+                        <span
+                          className={`text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
+                            p.team === 'blue'
+                              ? 'bg-sky-500/25 text-sky-200 border border-sky-400/40'
+                              : 'bg-rose-500/25 text-rose-200 border border-rose-400/40'
+                          }`}
+                        >
+                          {p.team === 'blue' ? t.arenaTeamBlue : t.arenaTeamRed}
+                        </span>
+                      )}
                       {isMe && (
                         <span className="text-[10px] text-amber-300/90 shrink-0">{t.youTag}</span>
                       )}
                     </div>
-                    {activeRoomMode === 'battle' && (
+                    {(activeRoomMode === 'battle' || activeRoomMode === 'arena') && (
                       <div className="flex items-center gap-0.5 shrink-0" aria-label={t.mpBattleLives(livesCount)}>
                         {Array.from({ length: BATTLE_MAX_LIVES }).map((_, i) => (
                           <Heart

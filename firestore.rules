@@ -37,7 +37,7 @@ service cloud.firestore {
     }
 
     function isValidSkin(skin) {
-      return skin is string && skin in ['classic', 'crimson', 'emerald', 'sapphire', 'gold', 'santa', 'reindeer', 'snowman', 'phoenix', 'celestial', 'cup', 'mug', 'chalice', 'dice', 'monarch', 'reactor', 'arachnid', 'stormer', 'bones', 'dealer', 'jester'];
+      return skin is string && skin in ['classic', 'crimson', 'emerald', 'sapphire', 'gold', 'santa', 'reindeer', 'snowman', 'phoenix', 'celestial', 'cup', 'mug', 'chalice', 'dice', 'monarch', 'reactor', 'arachnid', 'stormer', 'bones', 'dealer', 'jester', 'angry_red', 'angry_yellow', 'angry_black', 'angry_blue'];
     }
 
     function isValidMap(mapId) {
@@ -153,7 +153,7 @@ service cloud.firestore {
         isValidDisplayName(data.displayName) &&
         data.unlockedSkins is list &&
         data.unlockedSkins.size() >= 1 &&
-        data.unlockedSkins.size() <= 21 &&
+        data.unlockedSkins.size() <= 25 &&
         data.unlockedSkins[0] is string &&
         data.selectedSkin is string && data.selectedSkin.size() >= 1 && data.selectedSkin.size() <= 32 &&
         (!('unlockedMaps' in data) || (
@@ -208,7 +208,7 @@ service cloud.firestore {
         data.seed is int && data.seed >= 1 && data.seed <= 2147483647 &&
         isValidMap(data.mapId) &&
         data.maxPlayers is int && data.maxPlayers == 8 &&
-        (!('gameMode' in data) || (data.gameMode is string && data.gameMode in ['classic', 'battle', 'race'])) &&
+        (!('gameMode' in data) || (data.gameMode is string && data.gameMode in ['classic', 'battle', 'race', 'arena'])) &&
         (!('raceLevelIndex' in data) || (data.raceLevelIndex is int && data.raceLevelIndex >= 0 && data.raceLevelIndex <= 49)) &&
         (!('raceRandom' in data) || data.raceRandom is bool) &&
         data.createdAt is timestamp &&
@@ -246,6 +246,8 @@ service cloud.firestore {
           'activePowerUp',
           'raceProgress',
           'raceLap',
+          'team',
+          'lives',
           'updatedAt'
         ]) &&
         data.uid is string && data.uid == playerId && data.uid == request.auth.uid &&
@@ -262,6 +264,8 @@ service cloud.firestore {
         isValidPowerOrNull(data.activePowerUp) &&
         (!('raceProgress' in data) || (data.raceProgress is number && data.raceProgress >= 0 && data.raceProgress <= 500000)) &&
         (!('raceLap' in data) || (data.raceLap is int && data.raceLap >= 1 && data.raceLap <= 4)) &&
+        (!('team' in data) || (data.team is string && data.team in ['blue', 'red'])) &&
+        (!('lives' in data) || (data.lives is int && data.lives >= 0 && data.lives <= 3)) &&
         data.updatedAt is timestamp;
     }
 
@@ -492,7 +496,7 @@ service cloud.firestore {
           incoming().isHost == existing().isHost &&
           incoming().updatedAt == request.time &&
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'alias', 'skinId', 'color', 'y', 'vy', 'angle', 'score', 'alive', 'activePowerUp', 'raceProgress', 'raceLap', 'updatedAt'
+            'alias', 'skinId', 'color', 'y', 'vy', 'angle', 'score', 'alive', 'activePowerUp', 'raceProgress', 'raceLap', 'team', 'lives', 'updatedAt'
           ]) &&
           exists(/databases/$(database)/documents/lanRooms/$(roomCode));
 

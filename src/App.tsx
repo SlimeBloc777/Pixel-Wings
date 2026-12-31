@@ -104,12 +104,16 @@ import {
 } from './game/gamepad';
 import { TRANSLATIONS } from './game/i18n';
 import {
+  ARENA_MAX_LIVES,
+  ARENA_MAX_PLAYERS,
   BATTLE_MAX_LIVES,
+  assignArenaTeams,
   computeMultiplayerStandings,
   createBotPlayers,
   initBotRuntimes,
   stepBotFlight,
   type BotRuntimeState,
+  type PartyMinigameId,
 } from './game/multiplayer';
 import {
   getActiveModMap,
@@ -136,6 +140,7 @@ import {
 import type {
   AchievementId,
   AchievementStats,
+  ArenaTeam,
   AuthStage,
   BirdSkinId,
   BotDifficulty,
@@ -410,6 +415,17 @@ function PixelWingApp() {
   const localBotTimerRef = useRef<number | null>(null);
   const localBotElapsedRef = useRef<number>(0);
 
+  const [partySessionOpen, setPartySessionOpen] = useState(false);
+  const [activePartyRun, setActivePartyRun] = useState<PartyMinigameId | null>(null);
+  const activePartyRunRef = useRef<PartyMinigameId | null>(null);
+  const [partyExternalResult, setPartyExternalResult] = useState<{
+    variant: PartyMinigameId;
+    score: number;
+    won?: boolean;
+    seq: number;
+  } | null>(null);
+  const partyResultSeqRef = useRef(0);
+
   const localSaveRef = useRef(localSave);
   const authUserRef = useRef(authUser);
   const userProfileRef = useRef(userProfile);
@@ -422,6 +438,10 @@ function PixelWingApp() {
   const localBotModeRef = useRef(localBotMode);
   const hudScoreRef = useRef(hud.score);
   const hudGameStateRef = useRef(hud.gameState);
+
+  useEffect(() => {
+    activePartyRunRef.current = activePartyRun;
+  }, [activePartyRun]);
 
   useEffect(() => {
     localSaveRef.current = localSave;
@@ -697,7 +717,7 @@ function PixelWingApp() {
 
   const effectiveAdventure = mergeAdventureStates(localSave.adventure, userProfile?.adventure);
   const totalAdventureStars = getTotalAdventureStars(effectiveAdventure);
-  const unlockedRaceLevels = getUnlockedAdventureLevelIndices(effectiveAdventure).map((idx) => {
+  const unlockedRaceLevels = Array.from({ length: ADVENTURE_TOTAL_LEVELS }, (_, idx) => {
     const def = getAdventureLevel(idx);
     return { index: idx, world: def.world, stage: def.stage };
   });
@@ -987,6 +1007,35 @@ function PixelWingApp() {
 
   const handleGameOver = useCallback(
     async (result: GameResult) => {
+      if (result.partyMinigame || activePartyRunRef.current) {
+        const mg = result.partyMinigame ?? {
+          variant: activePartyRunRef.current!,
+          score: result.score,
+        };
+        if (localBotTimerRef.current !== null) {
+          window.clearInterval(localBotTimerRef.current);
+          localBotTimerRef.current = null;
+        }
+        setLocalBotMatchActive(false);
+        setLocalBotPlayers([]);
+        localBotRuntimesRef.current = [];
+        engineRef.current?.clearPartyMinigame();
+        engineRef.current?.setMultiplayerMode('classic');
+        engineRef.current?.syncRivalsList([], null);
+        engineRef.current?.enterTitleMenu();
+        setActivePartyRun(null);
+        activePartyRunRef.current = null;
+        partyResultSeqRef.current += 1;
+        setPartyExternalResult({
+          variant: mg.variant,
+          score: mg.score,
+          won: mg.won,
+          seq: partyResultSeqRef.current,
+        });
+        setPartySessionOpen(true);
+        setActiveModal('party');
+        return;
+      }
       if (result.boss) {
         const b = result.boss;
         const dict = TRANSLATIONS[localSaveRef.current.language];
@@ -1374,14 +1423,17 @@ function PixelWingApp() {
       setLanBusy(false);
       setLanError(null);
       const roomMode: MultiplayerMode = room.gameMode ?? 'classic';
+      const roomPlayers =
+        roomMode === 'arena' ? assignArenaTeams(room.players) : [...room.players];
+      const nextRoom: LanRoomSnapshot = { ...room, players: roomPlayers };
       setMpMode(roomMode);
-      setLanRoom({ ...room, players: [...room.players] });
+      setLanRoom(nextRoom);
       setActiveModal('none');
       setLastResult(null);
       setSyncMessageKey('none');
       engineRef.current?.setMultiplayerMode(roomMode);
       engineRef.current?.setMatchSeed(seed);
-      engineRef.current?.syncRivalsList(room.players, lanSelfIdRef.current);
+      engineRef.current?.syncRivalsList(roomPlayers, lanSelfIdRef.current);
       if (roomMode === 'race') {
         const levelIdx =
           !room.raceRandom && typeof room.raceLevelIndex === 'number' && Number.isFinite(room.raceLevelIndex)
@@ -1390,9 +1442,13 @@ function PixelWingApp() {
         const levelDef = getAdventureLevel(levelIdx);
         const spawnIndex = Math.max(
           0,
-          room.players.findIndex((p) => p.id === lanSelfIdRef.current),
+          roomPlayers.findIndex((p) => p.id === lanSelfIdRef.current),
         );
-        engineRef.current?.startRaceCourse(levelDef, spawnIndex, room.players.length, seed);
+        engineRef.current?.startRaceCourse(levelDef, spawnIndex, roomPlayers.length, seed);
+      } else if (roomMode === 'arena') {
+        const me = roomPlayers.find((p) => p.id === lanSelfIdRef.current);
+        const myTeam: ArenaTeam = me?.team === 'red' ? 'red' : 'blue';
+        engineRef.current?.startArenaMatch(myTeam, seed);
       } else {
         engineRef.current?.prepareGame();
       }
@@ -1703,6 +1759,22 @@ function PixelWingApp() {
           } else {
             lanRef.current?.sendLaserAttack(targetId);
           }
+        },
+        onArenaBotHit: (botId) => {
+          if (!localBotMatchActiveRef.current && !activePartyRunRef.current) return;
+          const rt = localBotRuntimesRef.current.find((b) => b.player.id === botId);
+          if (!rt || !rt.player.alive) return;
+          const curLives = rt.player.lives ?? ARENA_MAX_LIVES;
+          const nextLives = Math.max(0, curLives - 1);
+          rt.player.lives = nextLives;
+          if (nextLives <= 0) {
+            rt.player.alive = false;
+          }
+          const updatedBot = { ...rt.player };
+          engineRef.current?.upsertRival(updatedBot);
+          setLocalBotPlayers((prev) =>
+            prev.map((p) => (p.id === botId ? updatedBot : p)),
+          );
         },
       },
       localSaveRef.current.viewMode,
@@ -2592,8 +2664,29 @@ function PixelWingApp() {
       saveLocalSave(updated);
 
       const safeMode: MultiplayerMode =
-        modeToPlay === 'battle' || modeToPlay === 'race' ? modeToPlay : 'classic';
-      const bots = createBotPlayers(count, difficulty, safeMode, []);
+        modeToPlay === 'battle' || modeToPlay === 'race' || modeToPlay === 'arena'
+          ? modeToPlay
+          : 'classic';
+      const safeBotCount =
+        safeMode === 'arena'
+          ? Math.max(1, Math.min(ARENA_MAX_PLAYERS - 1, count))
+          : count;
+      const bots = createBotPlayers(safeBotCount, difficulty, safeMode, [
+        {
+          id: 'local_human',
+          alias: cleanAlias,
+          skinId: effectiveSelectedSkin,
+          color: '#38bdf8',
+          isHost: true,
+          y: 200,
+          vy: 0,
+          angle: 0,
+          score: 0,
+          alive: true,
+          team: 'blue',
+          activePowerUp: null,
+        },
+      ]);
       const runtimes = initBotRuntimes(bots, difficulty);
       localBotRuntimesRef.current = runtimes;
       localBotElapsedRef.current = 0;
@@ -2611,15 +2704,16 @@ function PixelWingApp() {
       engineRef.current?.setMultiplayerMode(safeMode);
       engineRef.current?.syncRivalsList(bots, 'local_human');
       if (safeMode === 'race') {
-        const advState = mergeAdventureStates(localSaveRef.current.adventure, userProfileRef.current?.adventure);
-        const unlocked = getUnlockedAdventureLevelIndices(advState);
         const chosenIdx =
           !raceRandomRef.current &&
           raceLevelIndexRef.current !== null &&
-          unlocked.includes(raceLevelIndexRef.current)
+          raceLevelIndexRef.current >= 0 &&
+          raceLevelIndexRef.current < ADVENTURE_TOTAL_LEVELS
             ? raceLevelIndexRef.current
-            : unlocked[Math.floor(Math.random() * unlocked.length)] ?? 0;
+            : Math.floor(Math.random() * ADVENTURE_TOTAL_LEVELS);
         engineRef.current?.startRaceCourse(getAdventureLevel(chosenIdx), 0, bots.length + 1);
+      } else if (safeMode === 'arena') {
+        engineRef.current?.startArenaMatch('blue');
       } else {
         engineRef.current?.prepareGame();
       }
@@ -2644,7 +2738,7 @@ function PixelWingApp() {
         setLocalBotPlayers(nextStates);
       }, 80);
     },
-    [effectiveSelectedMap],
+    [effectiveSelectedMap, effectiveSelectedSkin],
   );
 
   const handleStartWithBots = (alias: string) => {
@@ -2660,8 +2754,103 @@ function PixelWingApp() {
     setLocalSave(updated);
     saveLocalSave(updated);
     setLocalBotHumanAlias(cleanAlias);
+    setPartyExternalResult(null);
+    setActivePartyRun(null);
+    setPartySessionOpen(true);
     setActiveModal('party');
   };
+
+  const handleLaunchPartyMinigame = useCallback(
+    (variant: PartyMinigameId) => {
+      if (localBotTimerRef.current !== null) {
+        window.clearInterval(localBotTimerRef.current);
+        localBotTimerRef.current = null;
+      }
+      setActivePartyRun(variant);
+      activePartyRunRef.current = variant;
+      setActiveModal('none');
+      setLastResult(null);
+      setSyncMessageKey('none');
+      engineRef.current?.clearAdventureLevel();
+      engineRef.current?.setMatchSeed(null);
+      engineRef.current?.setMap(effectiveSelectedMap);
+
+      if (variant === 'race' || variant === 'arena') {
+        const safeCount = variant === 'arena' ? 3 : Math.max(1, Math.min(3, botCount || 3));
+        const modeTag: MultiplayerMode = variant === 'arena' ? 'arena' : 'race';
+        const bots = createBotPlayers(safeCount, botDifficulty, modeTag, [
+          {
+            id: 'local_human',
+            alias: localBotHumanAlias || 'Player',
+            skinId: effectiveSelectedSkin,
+            color: '#38bdf8',
+            isHost: true,
+            y: 200,
+            vy: 0,
+            angle: 0,
+            score: 0,
+            alive: true,
+            team: 'blue',
+            activePowerUp: null,
+          },
+        ]);
+        localBotRuntimesRef.current = initBotRuntimes(bots, botDifficulty);
+        localBotElapsedRef.current = 0;
+        setLocalBotMode(modeTag);
+        setLocalBotPlayers(bots);
+        setLocalBotMatchActive(true);
+        localBotMatchActiveRef.current = true;
+        engineRef.current?.syncRivalsList(bots, 'local_human');
+        engineRef.current?.startPartyMinigame(variant, { team: 'blue' });
+        const dtSec = 0.08;
+        localBotTimerRef.current = window.setInterval(() => {
+          if (!activePartyRunRef.current) return;
+          if (hudGameStateRef.current !== 'PLAYING') return;
+          localBotElapsedRef.current += dtSec;
+          const nextStates: LanPlayerState[] = [];
+          for (const rt of localBotRuntimesRef.current) {
+            const st = stepBotFlight(
+              rt,
+              modeTag,
+              dtSec,
+              localBotElapsedRef.current,
+              hudScoreRef.current,
+            );
+            nextStates.push(st);
+            engineRef.current?.upsertRival(st);
+          }
+          setLocalBotPlayers(nextStates);
+        }, 80);
+      } else {
+        setLocalBotMatchActive(false);
+        localBotMatchActiveRef.current = false;
+        setLocalBotPlayers([]);
+        localBotRuntimesRef.current = [];
+        engineRef.current?.syncRivalsList([], null);
+        engineRef.current?.startPartyMinigame(variant);
+      }
+    },
+    [botCount, botDifficulty, effectiveSelectedMap, effectiveSelectedSkin, localBotHumanAlias],
+  );
+
+  const handleCloseParty = useCallback(() => {
+    if (localBotTimerRef.current !== null) {
+      window.clearInterval(localBotTimerRef.current);
+      localBotTimerRef.current = null;
+    }
+    setLocalBotMatchActive(false);
+    localBotMatchActiveRef.current = false;
+    setLocalBotPlayers([]);
+    localBotRuntimesRef.current = [];
+    setActivePartyRun(null);
+    activePartyRunRef.current = null;
+    setPartySessionOpen(false);
+    setActiveModal('none');
+    engineRef.current?.clearPartyMinigame();
+    engineRef.current?.setMultiplayerMode('classic');
+    engineRef.current?.syncRivalsList([], null);
+    engineRef.current?.enterTitleMenu();
+  }, []);
 
   const handleAwardPartyCoins = useCallback(
     (coins: number) => {
@@ -2761,9 +2950,13 @@ function PixelWingApp() {
   const handleReturnTitle = () => {
     arcadeAudio.click();
     stopLocalBotMatch(true);
+    setActivePartyRun(null);
+    activePartyRunRef.current = null;
+    setPartySessionOpen(false);
     setActiveModal('none');
     setLastResult(null);
     setSyncMessageKey('none');
+    engineRef.current?.clearPartyMinigame();
     engineRef.current?.clearAdventureLevel();
     engineRef.current?.setMap(effectiveSelectedMap);
     engineRef.current?.enterTitleMenu();
@@ -3595,7 +3788,8 @@ function PixelWingApp() {
                       angle: 0,
                       score: lastResult.score,
                       alive: effectiveMode === 'race' ? true : false,
-                      lives: lastResult.battle?.livesLeft ?? 0,
+                      lives: lastResult.arena?.livesLeft ?? lastResult.battle?.livesLeft ?? 0,
+                      ...(lastResult.arena ? { team: lastResult.arena.team } : {}),
                       raceLap: lastResult.race?.lap,
                       raceFinished: lastResult.race?.finished,
                       raceFinishMs: lastResult.race?.finishMs,
@@ -3612,7 +3806,8 @@ function PixelWingApp() {
                             ? {
                                 ...p,
                                 score: Math.max(p.score, lastResult.score),
-                                lives: lastResult.battle?.livesLeft ?? p.lives,
+                                lives: lastResult.arena?.livesLeft ?? lastResult.battle?.livesLeft ?? p.lives,
+                                team: lastResult.arena?.team ?? p.team,
                                 raceLap: lastResult.race?.lap ?? p.raceLap,
                                 raceFinished: lastResult.race?.finished ?? p.raceFinished,
                                 raceFinishMs: lastResult.race?.finishMs ?? p.raceFinishMs,
@@ -3628,11 +3823,13 @@ function PixelWingApp() {
                     const modeTag =
                       effectiveMode === 'battle'
                         ? t.mpModeBattle
-                        : effectiveMode === 'race'
-                          ? t.mpModeRace
-                          : effectiveMode === 'party'
-                            ? t.mpModeParty
-                            : t.mpModeClassic;
+                        : effectiveMode === 'arena'
+                          ? t.mpModeArena
+                          : effectiveMode === 'race'
+                            ? t.mpModeRace
+                            : effectiveMode === 'party'
+                              ? t.mpModeParty
+                              : t.mpModeClassic;
                     return (
                       <div className="bg-[#0b1220] border border-[#263854] rounded-lg px-3 py-2 space-y-1.5">
                         <div className="flex items-center justify-between gap-2 text-[10px] font-semibold text-sky-300">
@@ -3646,13 +3843,27 @@ function PixelWingApp() {
                               {reason === 'last_alive' ? t.mpWinnerLastAlive : t.mpWinnerHighScore}
                             </span>
                           )}
+                          {effectiveMode === 'arena' && lastResult.arena && (
+                            <span
+                              className={`shrink-0 ${
+                                lastResult.arena.victory ? 'text-emerald-300' : 'text-rose-300'
+                              }`}
+                            >
+                              {lastResult.arena.victory ? t.arenaVictory : t.arenaDefeat}
+                            </span>
+                          )}
                           {effectiveMode === 'race' && lastResult.race && (
                             <span className="text-amber-300 shrink-0">
                               {t.raceFinishLabel(lastResult.race.position, lastResult.race.totalPlayers)}
                             </span>
                           )}
                         </div>
-                        {winner && (
+                        {effectiveMode === 'arena' && lastResult.arena ? (
+                          <div className="text-[11px] font-semibold text-amber-300">
+                            {lastResult.arena.winnerTeam === 'blue' ? t.arenaTeamBlue : t.arenaTeamRed}{' '}
+                            · {t.arenaHitsLabel(lastResult.arena.hitsLanded)}
+                          </div>
+                        ) : winner && (
                           <div className="text-[11px] font-semibold text-amber-300">
                             {t.mpWinnerLabel}: {winner.alias}
                             {effectiveMode === 'race'
@@ -3674,6 +3885,9 @@ function PixelWingApp() {
                                 }`}
                               >
                                 #{idx + 1} {p.alias}
+                                {effectiveMode === 'arena' && (p.team === 'blue' || p.team === 'red')
+                                  ? ` [${p.team === 'blue' ? t.arenaTeamBlue : t.arenaTeamRed}]`
+                                  : ''}
                                 {p.isBot ? ` · ${t.mpBotTag}` : ''}
                               </span>
                               <span className="text-slate-200 shrink-0 ml-2">
@@ -3681,7 +3895,7 @@ function PixelWingApp() {
                                   ? p.raceFinished
                                     ? `${((p.raceFinishMs ?? 0) / 1000).toFixed(1)}s`
                                     : `L${Math.min(3, p.raceLap ?? 1)}/3`
-                                  : effectiveMode === 'battle'
+                                  : effectiveMode === 'battle' || effectiveMode === 'arena'
                                     ? `${p.score} · ${p.lives ?? 0}/${BATTLE_MAX_LIVES}♥`
                                     : `${p.score} · ${p.alive ? t.lanAliveTag : t.lanOutTag}`}
                               </span>
@@ -3779,8 +3993,39 @@ function PixelWingApp() {
         )}
       </div>
 
+      {/* Persistent Party Mode Modal (stays mounted while main-canvas minigames run) */}
+      {partySessionOpen && (
+        <div
+          className={
+            activeModal === 'party' && !activePartyRun
+              ? 'fixed inset-0 z-50 bg-[#0b1220]/80 backdrop-blur-sm flex items-center justify-center p-4'
+              : 'hidden'
+          }
+          onClick={handleCloseParty}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-md max-h-[85dvh] bg-[#111c2d] border border-[#263854] rounded-2xl p-5 flex flex-col overflow-hidden arcade-shadow animate-arcade-pop"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <PartyModeModal
+              t={t}
+              playerAlias={userProfile?.displayName || localBotHumanAlias || localSave.lanAlias || 'Player'}
+              playerSkin={effectiveSelectedSkin}
+              botCount={botCount}
+              botDifficulty={botDifficulty}
+              onAwardCoins={handleAwardPartyCoins}
+              onLaunchMinigame={handleLaunchPartyMinigame}
+              externalMinigameResult={partyExternalResult}
+              onClose={handleCloseParty}
+            />
+          </div>
+        </div>
+      )}
+
       {/* Modal: Ranking Global & Cuenta / Aspectos / Ajustes */}
-      {activeModal !== 'none' && (
+      {activeModal !== 'none' && activeModal !== 'party' && (
         <div
           className="fixed inset-0 z-50 bg-[#0b1220]/80 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setActiveModal('none')}
@@ -3903,16 +4148,6 @@ function PixelWingApp() {
                   if (lanBusy) handleLanCancel();
                   setActiveModal('none');
                 }}
-              />
-            ) : activeModal === 'party' ? (
-              <PartyModeModal
-                t={t}
-                playerAlias={userProfile?.displayName || localBotHumanAlias || localSave.lanAlias || 'Player'}
-                playerSkin={effectiveSelectedSkin}
-                botCount={botCount}
-                botDifficulty={botDifficulty}
-                onAwardCoins={handleAwardPartyCoins}
-                onClose={() => setActiveModal('none')}
               />
             ) : activeModal === 'settings' ? (
               <SettingsModal

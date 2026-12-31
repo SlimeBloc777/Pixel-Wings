@@ -8,6 +8,9 @@ import type {
 } from './types';
 
 export const BATTLE_MAX_LIVES = 3;
+export const ARENA_MAX_PLAYERS = 4;
+export const ARENA_MAX_LIVES = 3;
+export const ARENA_AUTO_FIRE_INTERVAL = 1.05;
 export const MAX_MULTIPLAYER_PLAYERS = 8;
 export const MAX_MULTIPLAYER_BOTS = 7;
 export const PARTY_BOARD_SIZE = 16;
@@ -56,9 +59,15 @@ export interface PartyTileDef {
   value: number;
 }
 
-export type PartyMinigameId = 'coin_rain' | 'reflex_turbo' | 'pipe_sprint';
+export type PartyMinigameId = 'coin_rain' | 'reflex_turbo' | 'pipe_sprint' | 'race' | 'arena';
 
-export const PARTY_MINIGAMES: PartyMinigameId[] = ['coin_rain', 'reflex_turbo', 'pipe_sprint'];
+export const PARTY_MINIGAMES: PartyMinigameId[] = [
+  'coin_rain',
+  'reflex_turbo',
+  'pipe_sprint',
+  'race',
+  'arena',
+];
 
 export const PARTY_BOARD_TILES: PartyTileDef[] = [
   { index: 0, type: 'start', value: 10 },
@@ -113,24 +122,46 @@ export function getDifficultyParams(difficulty: BotDifficulty) {
   };
 }
 
+export function assignArenaTeams(players: LanPlayerState[]): LanPlayerState[] {
+  const capped = players.slice(0, ARENA_MAX_PLAYERS);
+  const half = Math.ceil(capped.length / 2);
+  return capped.map((p, idx) => ({
+    ...p,
+    team: p.team === 'blue' || p.team === 'red' ? p.team : idx < half ? 'blue' : 'red',
+    lives: typeof p.lives === 'number' ? p.lives : ARENA_MAX_LIVES,
+  }));
+}
+
 export function createBotPlayers(
   count: number,
   difficulty: BotDifficulty,
   mode: MultiplayerMode,
   existingPlayers: LanPlayerState[] = [],
 ): LanPlayerState[] {
+  const maxForMode = mode === 'arena' ? ARENA_MAX_PLAYERS : MAX_MULTIPLAYER_PLAYERS;
   const safeCount = Math.max(
     0,
-    Math.min(MAX_MULTIPLAYER_BOTS, Math.min(count, MAX_MULTIPLAYER_PLAYERS - existingPlayers.length)),
+    Math.min(MAX_MULTIPLAYER_BOTS, Math.min(count, maxForMode - existingPlayers.length)),
   );
   const usedColors = new Set(existingPlayers.map((p) => p.color));
   const usedNames = new Set(existingPlayers.map((p) => p.alias));
   const bots: LanPlayerState[] = [];
-  const baseLives = mode === 'battle' ? BATTLE_MAX_LIVES : 1;
+  const baseLives = mode === 'battle' ? BATTLE_MAX_LIVES : mode === 'arena' ? ARENA_MAX_LIVES : 1;
 
   for (let i = 0; i < safeCount; i++) {
+    const teamIndex = existingPlayers.length + i;
+    const assignedTeam =
+      mode === 'arena' ? (teamIndex < Math.ceil(Math.min(ARENA_MAX_PLAYERS, existingPlayers.length + safeCount) / 2) ? 'blue' : 'red') : undefined;
     const color =
-      BOT_COLORS.find((c) => !usedColors.has(c)) ?? BOT_COLORS[(existingPlayers.length + i) % BOT_COLORS.length];
+      mode === 'arena'
+        ? assignedTeam === 'blue'
+          ? i % 2 === 0
+            ? '#38bdf8'
+            : '#0ea5e9'
+          : i % 2 === 0
+            ? '#fb7185'
+            : '#f43f5e'
+        : BOT_COLORS.find((c) => !usedColors.has(c)) ?? BOT_COLORS[teamIndex % BOT_COLORS.length];
     usedColors.add(color);
     let alias = BOT_NAMES[i % BOT_NAMES.length];
     if (usedNames.has(alias)) {
@@ -146,12 +177,13 @@ export function createBotPlayers(
       isHost: false,
       isBot: true,
       botDifficulty: difficulty,
-      y: 185 + ((i % 3) - 1) * 28,
+      y: 185 + ((i % 3) - 1) * 48,
       vy: 0,
       angle: 0,
       score: 0,
       alive: true,
       lives: baseLives,
+      ...(assignedTeam ? { team: assignedTeam } : {}),
       activePowerUp: null,
       raceProgress: mode === 'race' ? 0 : undefined,
       raceLap: mode === 'race' ? 1 : undefined,
@@ -261,6 +293,11 @@ export function stepBotFlight(
     return { ...p };
   }
 
+  // Arena bots stay alive against pipes; projectile hits handled in engine
+  if (mode === 'arena') {
+    return { ...p };
+  }
+
   // Crash chance after initial warm-up (only once player has passed ~2 sec / score >= 1)
   const effectiveWarmup = elapsed > 3.5 || humanScore >= 1;
   if (effectiveWarmup && runtime.respawnTimer <= 0 && Math.random() < runtime.crashRate * dt) {
@@ -305,19 +342,19 @@ export function computeMultiplayerStandings(
       if (Math.abs(progDiff) > 0.0001) return progDiff;
       return b.score - a.score;
     }
-    if (mode === 'battle') {
+    if (mode === 'battle' || mode === 'arena') {
       const aAlive = a.alive && (a.lives ?? 1) > 0 ? 1 : 0;
       const bAlive = b.alive && (b.lives ?? 1) > 0 ? 1 : 0;
       if (bAlive !== aAlive) return bAlive - aAlive;
-      if (b.score !== a.score) return b.score - a.score;
-      return (b.lives ?? 0) - (a.lives ?? 0);
+      if ((b.lives ?? 0) !== (a.lives ?? 0)) return (b.lives ?? 0) - (a.lives ?? 0);
+      return b.score - a.score;
     }
     if (b.score !== a.score) return b.score - a.score;
     return (b.alive ? 1 : 0) - (a.alive ? 1 : 0);
   });
-  const aliveCount = sorted.filter((p) => p.alive && (mode !== 'battle' || (p.lives ?? 1) > 0)).length;
+  const aliveCount = sorted.filter((p) => p.alive && ((mode !== 'battle' && mode !== 'arena') || (p.lives ?? 1) > 0)).length;
   const reason: 'last_alive' | 'high_score' =
-    mode === 'battle' && aliveCount === 1 ? 'last_alive' : 'high_score';
+    (mode === 'battle' || mode === 'arena') && aliveCount <= 1 ? 'last_alive' : 'high_score';
   return { sorted, winner: sorted[0] ?? null, reason };
 }
 
@@ -331,7 +368,14 @@ export function simulateBotMinigameScore(
     return Math.max(2, Math.round(base * params.partyScoreFactor));
   }
   if (minigame === 'reflex_turbo') {
-    // Brecha precisa (classic flight through tight gaps with golden center bonus)
+    const base = 8 + Math.random() * 12;
+    return Math.max(2, Math.round(base * params.partyScoreFactor));
+  }
+  if (minigame === 'race') {
+    const base = 10 + Math.random() * 14;
+    return Math.max(3, Math.round(base * params.partyScoreFactor));
+  }
+  if (minigame === 'arena') {
     const base = 8 + Math.random() * 12;
     return Math.max(2, Math.round(base * params.partyScoreFactor));
   }

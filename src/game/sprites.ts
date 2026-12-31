@@ -533,6 +533,58 @@ function drawJesterDetails(ctx: CanvasRenderingContext2D, ox: number, oy: number
   ctx.fillRect(ox + 11 * p, oy + 3 * p, 2 * p, p);
 }
 
+function drawAngryRedDetails(ctx: CanvasRenderingContext2D, ox: number, oy: number, p: number) {
+  // Bold top head tuft feathers
+  ctx.fillStyle = '#991b1b';
+  ctx.fillRect(ox + 6 * p, oy - 2 * p, 2 * p, 2 * p);
+  ctx.fillRect(ox + 8 * p, oy - 3 * p, 2 * p, 3 * p);
+  ctx.fillStyle = '#dc2626';
+  ctx.fillRect(ox + 7 * p, oy - 1 * p, 2 * p, p);
+  // Iconic thick angry black eyebrow
+  ctx.fillStyle = '#111827';
+  ctx.fillRect(ox + 9 * p, oy + 1 * p, 2 * p, p);
+  ctx.fillRect(ox + 10 * p, oy + 2 * p, 3 * p, p);
+}
+
+function drawAngryYellowDetails(ctx: CanvasRenderingContext2D, ox: number, oy: number, p: number) {
+  // Spiky black crest
+  ctx.fillStyle = '#111827';
+  ctx.fillRect(ox + 5 * p, oy - 2 * p, 2 * p, 2 * p);
+  ctx.fillRect(ox + 7 * p, oy - 3 * p, 2 * p, 3 * p);
+  ctx.fillRect(ox + 9 * p, oy - 2 * p, p, 2 * p);
+  // Sleek orange-brown determined brow
+  ctx.fillStyle = '#78350f';
+  ctx.fillRect(ox + 9 * p, oy + 1 * p, 2 * p, p);
+  ctx.fillRect(ox + 11 * p, oy + 2 * p, 2 * p, p);
+}
+
+function drawAngryBlackDetails(ctx: CanvasRenderingContext2D, ox: number, oy: number, p: number) {
+  // Fuse stem with glowing orange spark on top
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(ox + 7 * p, oy - 3 * p, 2 * p, 3 * p);
+  ctx.fillStyle = '#f59e0b';
+  ctx.fillRect(ox + 8 * p, oy - 4 * p, 2 * p, 2 * p);
+  ctx.fillStyle = '#fef08a';
+  ctx.fillRect(ox + 9 * p, oy - 4 * p, p, p);
+  // Pale forehead mark & thick stern brow
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(ox + 6 * p, oy + 1 * p, 2 * p, p);
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(ox + 9 * p, oy + 1 * p, 4 * p, p);
+}
+
+function drawAngryBlueDetails(ctx: CanvasRenderingContext2D, ox: number, oy: number, p: number) {
+  // Tiny cheeky head feathers
+  ctx.fillStyle = '#0369a1';
+  ctx.fillRect(ox + 6 * p, oy - 2 * p, 2 * p, 2 * p);
+  ctx.fillRect(ox + 8 * p, oy - 1 * p, 2 * p, p);
+  // Red-orange eye ring accent & lively brow
+  ctx.fillStyle = '#f97316';
+  ctx.fillRect(ox + 10 * p, oy + 4 * p, p, p);
+  ctx.fillStyle = '#082f49';
+  ctx.fillRect(ox + 10 * p, oy + 1 * p, 3 * p, p);
+}
+
 export function drawBirdSprite(
   ctx: CanvasRenderingContext2D,
   frameIndex: number,
@@ -603,6 +655,14 @@ export function drawBirdSprite(
     drawDealerDetails(ctx, ox, oy, pixelSize);
   } else if (skin.id === 'jester') {
     drawJesterDetails(ctx, ox, oy, pixelSize);
+  } else if (skin.id === 'angry_red') {
+    drawAngryRedDetails(ctx, ox, oy, pixelSize);
+  } else if (skin.id === 'angry_yellow') {
+    drawAngryYellowDetails(ctx, ox, oy, pixelSize);
+  } else if (skin.id === 'angry_black') {
+    drawAngryBlackDetails(ctx, ox, oy, pixelSize);
+  } else if (skin.id === 'angry_blue') {
+    drawAngryBlueDetails(ctx, ox, oy, pixelSize);
   }
 }
 
