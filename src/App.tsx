@@ -343,7 +343,7 @@ function PixelWingApp() {
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
-  const [cloudReadOnly, setCloudReadOnly] = useState(false);
+  const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
   const [cloudSyncBusy, setCloudSyncBusy] = useState(false);
   const [pendingCloudSync, setPendingCloudSync] = useState<boolean>(() => loadPendingCloudSync());
   const pendingCloudSyncRef = useRef(pendingCloudSync);
@@ -874,11 +874,21 @@ function PixelWingApp() {
   );
 
   const syncInFlightRef = useRef<string | null>(null);
+  const lastResolvedSyncRef = useRef<{ uid: string; at: number } | null>(null);
 
   const resolveSignedInUser = useCallback(
     async (user: User) => {
+      const now = Date.now();
       if (syncInFlightRef.current === user.uid) return;
+      if (
+        lastResolvedSyncRef.current &&
+        lastResolvedSyncRef.current.uid === user.uid &&
+        now - lastResolvedSyncRef.current.at < 4000
+      ) {
+        return;
+      }
       syncInFlightRef.current = user.uid;
+      lastResolvedSyncRef.current = { uid: user.uid, at: now };
       try {
         const isPasswordUser = user.providerData.some((p) => p.providerId === 'password');
         if (!user.emailVerified) {
@@ -894,9 +904,12 @@ function PixelWingApp() {
             return;
           }
         }
-        const { profile, syncStatus } = await syncUserOnSignIn(user, localSaveRef.current);
-        setCloudReadOnly(syncStatus === 'read_only');
-        setPendingCloudSync(syncStatus === 'read_only');
+        const { profile, syncError } = await syncUserOnSignIn(user, localSaveRef.current);
+        const lang = localSaveRef.current.language;
+        setCloudSyncError(
+          syncError ? formatFirestoreSyncError(syncError, lang, TRANSLATIONS[lang].authSyncError) : null,
+        );
+        setPendingCloudSync(Boolean(syncError));
         applySyncedProfile(profile);
         setAuthError(null);
       } finally {
@@ -912,8 +925,9 @@ function PixelWingApp() {
       setAuthUser(user);
       setAuthReady(true);
       if (!user) {
+        lastResolvedSyncRef.current = null;
         setUserProfile(null);
-        setCloudReadOnly(false);
+        setCloudSyncError(null);
         setAuthStage('guest');
         return;
       }
@@ -1046,9 +1060,14 @@ function PixelWingApp() {
               updatedLocalSave.unlockedMaps,
             );
             setUserProfile(updatedProfile);
+            setCloudSyncError(null);
+            setPendingCloudSync(false);
             setSyncMessageKey('savedAccount');
           } catch (err) {
             console.error('Error syncing boss result:', err);
+            const lang = localSaveRef.current.language;
+            setCloudSyncError(formatFirestoreSyncError(err, lang, TRANSLATIONS[lang].authSyncError));
+            setPendingCloudSync(true);
             setSyncMessageKey('localFallback');
           }
         } else {
@@ -1147,9 +1166,14 @@ function PixelWingApp() {
               updatedLocalSave.unlockedMaps,
             );
             setUserProfile(updatedProfile);
+            setCloudSyncError(null);
+            setPendingCloudSync(false);
             setSyncMessageKey('savedAccount');
           } catch (err) {
             console.error('Error syncing adventure result:', err);
+            const lang = localSaveRef.current.language;
+            setCloudSyncError(formatFirestoreSyncError(err, lang, TRANSLATIONS[lang].authSyncError));
+            setPendingCloudSync(true);
             setSyncMessageKey('localFallback');
           }
         } else {
@@ -1276,6 +1300,8 @@ function PixelWingApp() {
             },
           );
           setUserProfile(updatedProfile);
+          setCloudSyncError(null);
+          setPendingCloudSync(false);
           engineRef.current?.setBestScore(updatedProfile.bestScore);
           setSyncMessageKey(updatedLeaderboard ? 'published' : 'savedAccount');
           if (updatedLeaderboard) {
@@ -1283,6 +1309,9 @@ function PixelWingApp() {
           }
         } catch (err) {
           console.error('Error recording run:', err);
+          const lang = localSaveRef.current.language;
+          setCloudSyncError(formatFirestoreSyncError(err, lang, TRANSLATIONS[lang].authSyncError));
+          setPendingCloudSync(true);
           setSyncMessageKey('localFallback');
         }
       } else {
@@ -2104,12 +2133,16 @@ function PixelWingApp() {
     try {
       const safeName = sanitizeDisplayName(cleaned);
       await updateProfile(auth.currentUser, { displayName: safeName });
-      const { profile, syncStatus } = await syncUserOnSignIn(
+      const { profile, syncError } = await syncUserOnSignIn(
         auth.currentUser,
         localSaveRef.current,
         safeName,
       );
-      setCloudReadOnly(syncStatus === 'read_only');
+      const lang = localSaveRef.current.language;
+      setCloudSyncError(
+        syncError ? formatFirestoreSyncError(syncError, lang, TRANSLATIONS[lang].authSyncError) : null,
+      );
+      setPendingCloudSync(Boolean(syncError));
       applySyncedProfile(profile);
       arcadeAudio.click();
     } catch (err) {
@@ -2124,14 +2157,19 @@ function PixelWingApp() {
     if (!user || cloudSyncBusy) return;
     setCloudSyncBusy(true);
     try {
-      const { profile, syncStatus } = await syncUserOnSignIn(user, localSaveRef.current);
-      setCloudReadOnly(syncStatus === 'read_only');
-      setPendingCloudSync(syncStatus === 'read_only');
+      const { profile, syncError } = await syncUserOnSignIn(user, localSaveRef.current);
+      const lang = localSaveRef.current.language;
+      setCloudSyncError(
+        syncError ? formatFirestoreSyncError(syncError, lang, TRANSLATIONS[lang].authSyncError) : null,
+      );
+      setPendingCloudSync(Boolean(syncError));
       applySyncedProfile(profile);
       setAuthError(null);
       arcadeAudio.click();
     } catch (err) {
       console.warn('Retry cloud sync failed:', err);
+      const lang = localSaveRef.current.language;
+      setCloudSyncError(formatFirestoreSyncError(err, lang, TRANSLATIONS[lang].authSyncError));
       setPendingCloudSync(true);
     } finally {
       setCloudSyncBusy(false);
@@ -2181,7 +2219,8 @@ function PixelWingApp() {
 
   const handleSignOut = async () => {
     clearAuthMessages();
-    setCloudReadOnly(false);
+    setCloudSyncError(null);
+    setPendingCloudSync(false);
     try {
       const androidBridge = (
         window as unknown as { PixelWingAndroid?: { signOutGoogle?: () => void } }
@@ -2197,13 +2236,24 @@ function PixelWingApp() {
   };
 
   const handleUpdateDisplayName = async (newName: string) => {
-    if (!authUser || !userProfile) return;
-    const updated = await updatePlayerPreferences(authUser, userProfile, {
-      displayName: newName,
-    });
-    setUserProfile(updated);
-    arcadeAudio.click();
-    await loadLeaderboard();
+    const user = authUserRef.current;
+    const profile = userProfileRef.current;
+    if (!user || !profile) return;
+    try {
+      const updated = await updatePlayerPreferences(user, profile, {
+        displayName: newName,
+      });
+      setUserProfile(updated);
+      setCloudSyncError(null);
+      setPendingCloudSync(false);
+      arcadeAudio.click();
+      await loadLeaderboard();
+    } catch (err) {
+      const lang = localSaveRef.current.language;
+      setCloudSyncError(formatFirestoreSyncError(err, lang, TRANSLATIONS[lang].authSyncError));
+      setPendingCloudSync(true);
+      throw err;
+    }
   };
 
   const handleSelectSkin = async (skinId: BirdSkinId) => {
@@ -2242,20 +2292,23 @@ function PixelWingApp() {
     engineRef.current?.setModSkin(null);
     engineRef.current?.setSkin(skinId);
 
-    if (authUser && userProfile) {
+    const user = authUserRef.current;
+    const currentProfile = userProfileRef.current;
+    if (user && currentProfile) {
       try {
-        const updatedProfile = await updatePlayerPreferences(authUser, userProfile, {
+        const updatedProfile = await updatePlayerPreferences(user, currentProfile, {
           selectedSkin: skinId,
           unlockedSkins: nextUnlocked,
         });
         setUserProfile(updatedProfile);
         setPendingCloudSync(false);
-        setCloudReadOnly(false);
+        setCloudSyncError(null);
         loadLeaderboard();
       } catch (err) {
         console.warn('Skin preference saved locally (cloud sync pending):', err);
+        const lang = localSaveRef.current.language;
+        setCloudSyncError(formatFirestoreSyncError(err, lang, TRANSLATIONS[lang].authSyncError));
         setPendingCloudSync(true);
-        setCloudReadOnly(true);
       }
     }
   };
@@ -2299,8 +2352,13 @@ function PixelWingApp() {
           updatedSave.unlockedSkins,
         );
         setUserProfile(updatedProfile);
+        setCloudSyncError(null);
+        setPendingCloudSync(false);
       } catch (err) {
         console.error('Error syncing quest claim:', err);
+        const lang = localSaveRef.current.language;
+        setCloudSyncError(formatFirestoreSyncError(err, lang, TRANSLATIONS[lang].authSyncError));
+        setPendingCloudSync(true);
       }
     }
   };
@@ -2344,8 +2402,13 @@ function PixelWingApp() {
           updatedSave.unlockedSkins,
         );
         setUserProfile(updatedProfile);
+        setCloudSyncError(null);
+        setPendingCloudSync(false);
       } catch (err) {
         console.error('Error syncing bonus chest claim:', err);
+        const lang = localSaveRef.current.language;
+        setCloudSyncError(formatFirestoreSyncError(err, lang, TRANSLATIONS[lang].authSyncError));
+        setPendingCloudSync(true);
       }
     }
   };
@@ -2376,19 +2439,22 @@ function PixelWingApp() {
     engineRef.current?.setModMap(null);
     engineRef.current?.setMap(mapId);
 
-    if (authUser && userProfile) {
+    const user = authUserRef.current;
+    const currentProfile = userProfileRef.current;
+    if (user && currentProfile) {
       try {
-        const updatedProfile = await updatePlayerPreferences(authUser, userProfile, {
+        const updatedProfile = await updatePlayerPreferences(user, currentProfile, {
           selectedMap: mapId,
           unlockedMaps: nextUnlockedMaps,
         });
         setUserProfile(updatedProfile);
         setPendingCloudSync(false);
-        setCloudReadOnly(false);
+        setCloudSyncError(null);
       } catch (err) {
         console.warn('Map preference saved locally (cloud sync pending):', err);
+        const lang = localSaveRef.current.language;
+        setCloudSyncError(formatFirestoreSyncError(err, lang, TRANSLATIONS[lang].authSyncError));
         setPendingCloudSync(true);
-        setCloudReadOnly(true);
       }
     }
   };
@@ -2459,14 +2525,21 @@ function PixelWingApp() {
     setLocalSave(updatedLocal);
     saveLocalSave(updatedLocal);
 
-    if (authUser && userProfile) {
+    const user = authUserRef.current;
+    const currentProfile = userProfileRef.current;
+    if (user && currentProfile) {
       try {
-        const updatedProfile = await updatePlayerPreferences(authUser, userProfile, {
+        const updatedProfile = await updatePlayerPreferences(user, currentProfile, {
           soundMuted: nextMuted,
         });
         setUserProfile(updatedProfile);
+        setCloudSyncError(null);
+        setPendingCloudSync(false);
       } catch (err) {
         console.error('Error updating sound preference:', err);
+        const lang = localSaveRef.current.language;
+        setCloudSyncError(formatFirestoreSyncError(err, lang, TRANSLATIONS[lang].authSyncError));
+        setPendingCloudSync(true);
       }
     }
   };
@@ -3744,7 +3817,7 @@ function PixelWingApp() {
                 onSignOut={handleSignOut}
                 onUpdateDisplayName={handleUpdateDisplayName}
                 onCloseMobile={() => setActiveModal('none')}
-                cloudReadOnly={cloudReadOnly}
+                cloudSyncError={cloudSyncError}
                 cloudSyncBusy={cloudSyncBusy}
                 onRetryCloudSync={handleRetryCloudSync}
               />
@@ -3864,12 +3937,13 @@ function PixelWingApp() {
                 cloudSyncStatus={
                   !authUser
                     ? 'local'
-                    : cloudReadOnly
-                      ? 'read_only'
+                    : cloudSyncError
+                      ? 'error'
                       : pendingCloudSync
                         ? 'pending'
                         : 'synced'
                 }
+                cloudSyncError={cloudSyncError}
                 cloudSyncBusy={cloudSyncBusy}
                 onSyncNow={handleRetryCloudSync}
                 onExportBackup={handleExportBackup}

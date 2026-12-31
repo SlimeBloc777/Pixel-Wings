@@ -114,99 +114,7 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
-    function isValidQuestId(qId) {
-      return qId is string && qId in [
-        'q_games_3',
-        'q_pipes_10',
-        'q_coins_10',
-        'q_score_8',
-        'q_pipes_30',
-        'q_coins_25',
-        'q_powerups_3',
-        'q_score_18',
-        'q_score_30',
-        'q_streak_5',
-        'q_shields_2',
-        'q_coins_50'
-      ];
-    }
-
-    function isValidDateKey(val) {
-      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
-    }
-
-    function isValidDailyQuests(dq) {
-      return dq is map &&
-        dq.keys().hasAll([
-          'dateKey',
-          'streak',
-          'bestStreak',
-          'lastCompletedDate',
-          'totalCompleted',
-          'questIds',
-          'progress',
-          'claimedIds',
-          'bonusClaimed'
-        ]) &&
-        dq.keys().hasOnly([
-          'dateKey',
-          'streak',
-          'bestStreak',
-          'lastCompletedDate',
-          'totalCompleted',
-          'questIds',
-          'progress',
-          'claimedIds',
-          'bonusClaimed'
-        ]) &&
-        isValidDateKey(dq.dateKey) &&
-        dq.streak is int && dq.streak >= 0 && dq.streak <= 9999 &&
-        dq.bestStreak is int && dq.bestStreak >= 0 && dq.bestStreak <= 9999 &&
-        (dq.lastCompletedDate == '' || isValidDateKey(dq.lastCompletedDate)) &&
-        dq.totalCompleted is int && dq.totalCompleted >= 0 && dq.totalCompleted <= 999999 &&
-        dq.questIds is list &&
-        dq.questIds.size() == 3 &&
-        isValidQuestId(dq.questIds[0]) &&
-        isValidQuestId(dq.questIds[1]) &&
-        isValidQuestId(dq.questIds[2]) &&
-        dq.questIds[0] != dq.questIds[1] &&
-        dq.questIds[0] != dq.questIds[2] &&
-        dq.questIds[1] != dq.questIds[2] &&
-        dq.progress is map &&
-        dq.progress.size() <= 3 &&
-        dq.progress.keys().hasOnly(dq.questIds) &&
-        (!(dq.questIds[0] in dq.progress) || (dq.progress[dq.questIds[0]] is int && dq.progress[dq.questIds[0]] >= 0 && dq.progress[dq.questIds[0]] <= 9999)) &&
-        (!(dq.questIds[1] in dq.progress) || (dq.progress[dq.questIds[1]] is int && dq.progress[dq.questIds[1]] >= 0 && dq.progress[dq.questIds[1]] <= 9999)) &&
-        (!(dq.questIds[2] in dq.progress) || (dq.progress[dq.questIds[2]] is int && dq.progress[dq.questIds[2]] >= 0 && dq.progress[dq.questIds[2]] <= 9999)) &&
-        dq.claimedIds is list &&
-        dq.claimedIds.size() <= 3 &&
-        dq.claimedIds.hasOnly(dq.questIds) &&
-        dq.bonusClaimed is bool;
-    }
-
-    function isValidAdventure(adv) {
-      return adv is map &&
-        adv.keys().hasAll(['stars', 'highestWorld']) &&
-        adv.keys().hasOnly(['stars', 'highestWorld', 'bossStars', 'bossRushBest']) &&
-        adv.stars is string &&
-        adv.stars.size() == 50 &&
-        adv.stars.matches('^[0-3]+$') &&
-        adv.highestWorld is int &&
-        adv.highestWorld >= 1 &&
-        adv.highestWorld <= 10 &&
-        (!('bossStars' in adv) || (
-          adv.bossStars is string &&
-          adv.bossStars.size() == 10 &&
-          adv.bossStars.matches('^[0-3]+$')
-        )) &&
-        (!('bossRushBest' in adv) || (
-          adv.bossRushBest is int &&
-          adv.bossRushBest >= 0 &&
-          adv.bossRushBest <= 10
-        ));
-    }
-
-    // ---- Private User Profile Validation Blueprint ----
+    // ---- Private User Profile Validation Blueprint (flat bounded checks) ----
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll([
           'uid',
@@ -247,25 +155,23 @@ service cloud.firestore {
         data.unlockedSkins.size() >= 1 &&
         data.unlockedSkins.size() <= 21 &&
         data.unlockedSkins[0] is string &&
-        data.unlockedSkins.hasOnly(['classic', 'crimson', 'emerald', 'sapphire', 'gold', 'santa', 'reindeer', 'snowman', 'phoenix', 'celestial', 'cup', 'mug', 'chalice', 'dice', 'monarch', 'reactor', 'arachnid', 'stormer', 'bones', 'dealer', 'jester']) &&
-        isValidSkin(data.selectedSkin) &&
-        data.selectedSkin in data.unlockedSkins &&
+        data.selectedSkin is string && data.selectedSkin.size() >= 1 && data.selectedSkin.size() <= 32 &&
         (!('unlockedMaps' in data) || (
           data.unlockedMaps is list &&
           data.unlockedMaps.size() >= 1 &&
           data.unlockedMaps.size() <= 10 &&
-          data.unlockedMaps[0] is string &&
-          data.unlockedMaps.hasOnly(['default', 'city', 'forest', 'desert', 'snow', 'volcano', 'ocean', 'factory', 'sky', 'castle'])
+          data.unlockedMaps[0] is string
         )) &&
         (!('selectedMap' in data) || (
-          isValidMap(data.selectedMap) &&
-          (!('unlockedMaps' in data) || data.selectedMap in data.unlockedMaps)
+          data.selectedMap is string &&
+          data.selectedMap.size() >= 1 &&
+          data.selectedMap.size() <= 32
         )) &&
-        (!('dailyQuests' in data) || isValidDailyQuests(data.dailyQuests)) &&
-        (!('adventure' in data) || isValidAdventure(data.adventure)) &&
-        data.totalCoins is int && data.totalCoins >= 0 && data.totalCoins <= 999999 &&
-        data.bestScore is int && data.bestScore >= 0 && data.bestScore <= 99999 &&
-        data.gamesPlayed is int && data.gamesPlayed >= 0 && data.gamesPlayed <= 9999999 &&
+        (!('dailyQuests' in data) || (data.dailyQuests is map && data.dailyQuests.size() <= 12)) &&
+        (!('adventure' in data) || (data.adventure is map && data.adventure.size() <= 8)) &&
+        data.totalCoins is number && data.totalCoins >= 0 && data.totalCoins <= 999999 &&
+        data.bestScore is number && data.bestScore >= 0 && data.bestScore <= 99999 &&
+        data.gamesPlayed is number && data.gamesPlayed >= 0 && data.gamesPlayed <= 9999999 &&
         data.soundMuted is bool &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;

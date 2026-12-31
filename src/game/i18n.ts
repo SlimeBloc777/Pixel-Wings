@@ -277,7 +277,7 @@ export interface TranslationStrings {
   dataSyncNowBtn: string;
   dataStatusSynced: string;
   dataStatusPending: string;
-  dataStatusReadOnly: string;
+  dataStatusError: string;
   dataStatusLocal: string;
   dataExportOk: string;
   dataImportOk: string;
@@ -745,7 +745,7 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     dataSyncNowBtn: 'Sincronizar',
     dataStatusSynced: 'Sincronizado',
     dataStatusPending: 'Pendiente',
-    dataStatusReadOnly: 'Solo lectura',
+    dataStatusError: 'Error al guardar',
     dataStatusLocal: 'Solo local',
     dataExportOk: 'Respaldo descargado.',
     dataImportOk: 'Respaldo fusionado correctamente.',
@@ -1240,7 +1240,7 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     dataSyncNowBtn: 'Sync now',
     dataStatusSynced: 'Synced',
     dataStatusPending: 'Pending',
-    dataStatusReadOnly: 'Read-only',
+    dataStatusError: 'Save error',
     dataStatusLocal: 'Local only',
     dataExportOk: 'Backup downloaded.',
     dataImportOk: 'Backup merged successfully.',
@@ -1735,7 +1735,7 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     dataSyncNowBtn: 'Sincronizar',
     dataStatusSynced: 'Sincronizado',
     dataStatusPending: 'Pendente',
-    dataStatusReadOnly: 'Somente leitura',
+    dataStatusError: 'Erro ao salvar',
     dataStatusLocal: 'Somente local',
     dataExportOk: 'Backup baixado.',
     dataImportOk: 'Backup mesclado com sucesso.',
@@ -2230,7 +2230,7 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     dataSyncNowBtn: 'Synchroniser',
     dataStatusSynced: 'Synchronisé',
     dataStatusPending: 'En attente',
-    dataStatusReadOnly: 'Lecture seule',
+    dataStatusError: 'Erreur de sauvegarde',
     dataStatusLocal: 'Local uniquement',
     dataExportOk: 'Sauvegarde téléchargée.',
     dataImportOk: 'Sauvegarde fusionnée avec succès.',

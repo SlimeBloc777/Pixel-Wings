@@ -35,7 +35,8 @@ interface SettingsModalProps {
   onChangeLanguage: (lang: LanguageId) => void;
   onChangeGraphics: (patch: Partial<GraphicsSettings>) => void;
   onClose: () => void;
-  cloudSyncStatus?: 'synced' | 'pending' | 'read_only' | 'local';
+  cloudSyncStatus?: 'synced' | 'pending' | 'error' | 'local';
+  cloudSyncError?: string | null;
   cloudSyncBusy?: boolean;
   onSyncNow?: () => void;
   onExportBackup?: () => void;
@@ -57,6 +58,7 @@ export function SettingsModal({
   onChangeGraphics,
   onClose,
   cloudSyncStatus = 'local',
+  cloudSyncError = null,
   cloudSyncBusy = false,
   onSyncNow,
   onExportBackup,
@@ -85,18 +87,20 @@ export function SettingsModal({
   const syncLabel =
     cloudSyncStatus === 'synced'
       ? t.dataStatusSynced
-      : cloudSyncStatus === 'pending'
-        ? t.dataStatusPending
-        : cloudSyncStatus === 'read_only'
-          ? t.dataStatusReadOnly
+      : cloudSyncStatus === 'error'
+        ? t.dataStatusError
+        : cloudSyncStatus === 'pending'
+          ? t.dataStatusPending
           : t.dataStatusLocal;
 
   const syncTone =
     cloudSyncStatus === 'synced'
       ? 'text-emerald-300'
-      : cloudSyncStatus === 'read_only' || cloudSyncStatus === 'pending'
-        ? 'text-amber-300'
-        : 'text-slate-400';
+      : cloudSyncStatus === 'error'
+        ? 'text-rose-300'
+        : cloudSyncStatus === 'pending'
+          ? 'text-amber-300'
+          : 'text-slate-400';
   const pillClass = (active: boolean) =>
     `px-2.5 py-2 rounded-lg border text-xs font-medium transition-colors text-center ${
       active
@@ -321,6 +325,9 @@ export function SettingsModal({
               </button>
             )}
           </div>
+          {cloudSyncError && cloudSyncStatus !== 'local' && (
+            <p className="text-[11px] leading-snug text-rose-300 break-words">{cloudSyncError}</p>
+          )}
           {backupFeedback && (
             <p
               className={`text-[11px] leading-snug ${
