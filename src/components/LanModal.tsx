@@ -39,6 +39,7 @@ interface LanModalProps {
   mpChannel: 'local' | 'online_p2p';
   isVerifiedSignedIn: boolean;
   p2pStatus: 'idle' | 'connecting' | 'connected' | 'error';
+  p2pTransport?: 'idle' | 'connecting' | 'direct' | 'turn' | 'relay';
   unlockedRaceLevels: { index: number; world: number; stage: number }[];
   raceRandom: boolean;
   raceLevelIndex: number | null;
@@ -75,6 +76,7 @@ export function LanModal({
   mpChannel,
   isVerifiedSignedIn,
   p2pStatus,
+  p2pTransport = 'idle',
   unlockedRaceLevels,
   raceRandom,
   raceLevelIndex,
@@ -404,7 +406,13 @@ export function LanModal({
                 <p className="text-[11px] text-amber-300">{t.mpOnlineConnecting}</p>
               )}
               {p2pStatus === 'connected' && (
-                <p className="text-[11px] text-emerald-300">{t.mpOnlineDirectReady}</p>
+                <p className="text-[11px] text-emerald-300">
+                  {p2pTransport === 'relay'
+                    ? t.mpOnlineRelayReady
+                    : p2pTransport === 'turn'
+                      ? t.mpOnlineTurnReady
+                      : t.mpOnlineDirectReady}
+                </p>
               )}
             </div>
           ) : (
@@ -669,7 +677,17 @@ export function LanModal({
               <Globe className="w-3.5 h-3.5 text-sky-300 shrink-0" aria-hidden="true" />
               <span className="truncate">
                 {t.mpTabOnline}
-                {p2pStatus === 'connected' ? ` — ${t.mpOnlineDirectReady}` : p2pStatus === 'connecting' ? ` — ${t.mpOnlineConnecting}` : ''}
+                {p2pStatus === 'connected'
+                  ? ` — ${
+                      p2pTransport === 'relay'
+                        ? t.mpOnlineRelayReady
+                        : p2pTransport === 'turn'
+                          ? t.mpOnlineTurnReady
+                          : t.mpOnlineDirectReady
+                    }`
+                  : p2pStatus === 'connecting'
+                    ? ` — ${t.mpOnlineConnecting}`
+                    : ''}
               </span>
             </div>
           )}

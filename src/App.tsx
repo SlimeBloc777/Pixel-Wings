@@ -125,7 +125,14 @@ import {
   type ModPack,
   type ModStoreState,
 } from './game/mods';
-import { loadLocalSave, saveLocalSave } from './game/storage';
+import {
+  exportBackupJson,
+  loadLocalSave,
+  loadPendingCloudSync,
+  parseAndMergeBackupJson,
+  saveLocalSave,
+  savePendingCloudSync,
+} from './game/storage';
 import type {
   AchievementId,
   AchievementStats,
@@ -151,7 +158,7 @@ import type {
 } from './game/types';
 import { mapAuthError } from './services/authErrorMapper';
 import { PixelWingLanClient } from './services/lanService';
-import { PixelWingP2PClient } from './services/p2pService';
+import { PixelWingP2PClient, type P2PTransportKind } from './services/p2pService';
 import {
   fetchGlobalLeaderboard,
   fetchUserProfile,
@@ -338,6 +345,12 @@ function PixelWingApp() {
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [cloudReadOnly, setCloudReadOnly] = useState(false);
   const [cloudSyncBusy, setCloudSyncBusy] = useState(false);
+  const [pendingCloudSync, setPendingCloudSync] = useState<boolean>(() => loadPendingCloudSync());
+  const pendingCloudSyncRef = useRef(pendingCloudSync);
+  useEffect(() => {
+    pendingCloudSyncRef.current = pendingCloudSync;
+    savePendingCloudSync(pendingCloudSync);
+  }, [pendingCloudSync]);
   const [resendCooldown, setResendCooldown] = useState(0);
 
   // Leaderboard state
@@ -374,6 +387,7 @@ function PixelWingApp() {
   const [activeRoomSource, setActiveRoomSource] = useState<'lan' | 'p2p' | null>(null);
   const [mpChannel, setMpChannel] = useState<'local' | 'online_p2p'>('local');
   const [p2pStatus, setP2pStatus] = useState<'idle' | 'connecting' | 'connected' | 'error'>('idle');
+  const [p2pTransport, setP2pTransport] = useState<P2PTransportKind>('idle');
   const [lanMode, setLanMode] = useState<LanTransportMode>('ws');
   const [lanRoom, setLanRoom] = useState<LanRoomSnapshot | null>(null);
   const [lanSelfId, setLanSelfId] = useState<string | null>(null);
@@ -703,13 +717,15 @@ function PixelWingApp() {
     getAdventureUnlockedSkins(effectiveAdventure),
     getUnlockedAchievementSkins(localSave.unlockedAchievements, effectiveAdventure),
   );
-  const effectiveSelectedSkin = userProfile?.selectedSkin ?? localSave.selectedSkin;
+  const effectiveSelectedSkin: BirdSkinId = effectiveUnlockedSkins.includes(localSave.selectedSkin)
+    ? localSave.selectedSkin
+    : 'classic';
   const effectiveUnlockedMaps = getNewlyUnlockedMaps(
     [...localSave.unlockedMaps, ...(userProfile?.unlockedMaps ?? [])],
     effectiveTotalCoins,
     getAdventureUnlockedMaps(effectiveAdventure),
   );
-  const rawSelectedMap = userProfile?.selectedMap ?? localSave.selectedMap;
+  const rawSelectedMap = localSave.selectedMap;
   const effectiveSelectedMap: MapId = effectiveUnlockedMaps.includes(rawSelectedMap)
     ? rawSelectedMap
     : 'default';
@@ -805,27 +821,46 @@ function PixelWingApp() {
         const mergedQuests = mergeDailyQuestStates(prev.dailyQuests, profile.dailyQuests);
         const mergedAdv = mergeAdventureStates(prev.adventure, profile.adventure);
         const nextTotalCoins = Math.max(prev.totalCoins, profile.totalCoins);
+        const nextUnlockedSkins = getNewlyUnlockedSkins(
+          [...prev.unlockedSkins, ...profile.unlockedSkins],
+          nextTotalCoins,
+          christmasActive,
+          getUnlockedQuestSkins(mergedQuests),
+          getAdventureUnlockedSkins(mergedAdv),
+          getUnlockedAchievementSkins(prev.unlockedAchievements, mergedAdv),
+        );
+        const nextUnlockedMaps = getNewlyUnlockedMaps(
+          [...prev.unlockedMaps, ...(profile.unlockedMaps ?? [])],
+          nextTotalCoins,
+          getAdventureUnlockedMaps(mergedAdv),
+        );
+        // Preserve player's local skin/map choice if already unlocked (prevents stale read-only cloud reverting it).
+        const keepLocalSkin =
+          pendingCloudSyncRef.current || nextUnlockedSkins.includes(prev.selectedSkin);
+        const keepLocalMap =
+          pendingCloudSyncRef.current || nextUnlockedMaps.includes(prev.selectedMap);
         const updated: LocalSaveData = {
           ...prev,
           bestScore: Math.max(prev.bestScore, profile.bestScore),
           totalCoins: nextTotalCoins,
           gamesPlayed: Math.max(prev.gamesPlayed, profile.gamesPlayed),
-          unlockedSkins: getNewlyUnlockedSkins(
-            [...prev.unlockedSkins, ...profile.unlockedSkins],
-            nextTotalCoins,
-            christmasActive,
-            getUnlockedQuestSkins(mergedQuests),
-            getAdventureUnlockedSkins(mergedAdv),
-            getUnlockedAchievementSkins(prev.unlockedAchievements, mergedAdv),
-          ),
-          selectedSkin: profile.selectedSkin,
-          unlockedMaps: getNewlyUnlockedMaps(
-            [...prev.unlockedMaps, ...(profile.unlockedMaps ?? [])],
-            nextTotalCoins,
-            getAdventureUnlockedMaps(mergedAdv),
-          ),
-          selectedMap: profile.selectedMap ?? prev.selectedMap,
-          soundMuted: profile.soundMuted,
+          unlockedSkins: nextUnlockedSkins,
+          selectedSkin: keepLocalSkin
+            ? nextUnlockedSkins.includes(prev.selectedSkin)
+              ? prev.selectedSkin
+              : 'classic'
+            : nextUnlockedSkins.includes(profile.selectedSkin)
+              ? profile.selectedSkin
+              : 'classic',
+          unlockedMaps: nextUnlockedMaps,
+          selectedMap: keepLocalMap
+            ? nextUnlockedMaps.includes(prev.selectedMap)
+              ? prev.selectedMap
+              : 'default'
+            : profile.selectedMap && nextUnlockedMaps.includes(profile.selectedMap)
+              ? profile.selectedMap
+              : prev.selectedMap,
+          soundMuted: prev.soundMuted,
           dailyQuests: mergedQuests,
           adventure: mergedAdv,
         };
@@ -861,6 +896,7 @@ function PixelWingApp() {
         }
         const { profile, syncStatus } = await syncUserOnSignIn(user, localSaveRef.current);
         setCloudReadOnly(syncStatus === 'read_only');
+        setPendingCloudSync(syncStatus === 'read_only');
         applySyncedProfile(profile);
         setAuthError(null);
       } finally {
@@ -1481,6 +1517,9 @@ function PixelWingApp() {
       onStatusChange: (status) => {
         setP2pStatus(status);
       },
+      onTransportChange: (kind) => {
+        setP2pTransport(kind);
+      },
     });
 
     lanRef.current = client;
@@ -2080,21 +2119,64 @@ function PixelWingApp() {
     }
   };
 
-  const handleRetryCloudSync = async () => {
+  const handleRetryCloudSync = useCallback(async () => {
     const user = authUserRef.current ?? auth.currentUser;
     if (!user || cloudSyncBusy) return;
     setCloudSyncBusy(true);
     try {
       const { profile, syncStatus } = await syncUserOnSignIn(user, localSaveRef.current);
       setCloudReadOnly(syncStatus === 'read_only');
+      setPendingCloudSync(syncStatus === 'read_only');
       applySyncedProfile(profile);
       setAuthError(null);
       arcadeAudio.click();
     } catch (err) {
       console.warn('Retry cloud sync failed:', err);
+      setPendingCloudSync(true);
     } finally {
       setCloudSyncBusy(false);
     }
+  }, [applySyncedProfile, cloudSyncBusy]);
+
+  // Auto-retry pending cloud sync when browser regains network connectivity.
+  useEffect(() => {
+    const onOnline = () => {
+      if (pendingCloudSyncRef.current && authUserRef.current) {
+        void handleRetryCloudSync();
+      }
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [handleRetryCloudSync]);
+
+  const handleExportBackup = () => {
+    arcadeAudio.click();
+    const json = exportBackupJson(localSaveRef.current);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `pixel-wing-backup-v1.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportBackup = (rawJson: string): { ok: boolean; message: string } => {
+    const res = parseAndMergeBackupJson(rawJson, localSaveRef.current);
+    if (!res.ok) {
+      return { ok: false, message: t.dataImportErr };
+    }
+    arcadeAudio.click();
+    localSaveRef.current = res.merged;
+    setLocalSave(res.merged);
+    saveLocalSave(res.merged);
+    setPendingCloudSync(true);
+    if (authUserRef.current) {
+      void handleRetryCloudSync();
+    }
+    return { ok: true, message: t.dataImportOk };
   };
 
   const handleSignOut = async () => {
@@ -2153,6 +2235,12 @@ function PixelWingApp() {
         unlockedSkins: nextUnlocked,
       },
     }));
+    // Optimistically reflect choice in memory so stale cloud profile never locks skin switching.
+    setUserProfile((prev) =>
+      prev ? { ...prev, selectedSkin: skinId, unlockedSkins: nextUnlocked } : prev,
+    );
+    engineRef.current?.setModSkin(null);
+    engineRef.current?.setSkin(skinId);
 
     if (authUser && userProfile) {
       try {
@@ -2161,9 +2249,13 @@ function PixelWingApp() {
           unlockedSkins: nextUnlocked,
         });
         setUserProfile(updatedProfile);
+        setPendingCloudSync(false);
+        setCloudReadOnly(false);
         loadLeaderboard();
       } catch (err) {
-        console.error('Error updating skin preference:', err);
+        console.warn('Skin preference saved locally (cloud sync pending):', err);
+        setPendingCloudSync(true);
+        setCloudReadOnly(true);
       }
     }
   };
@@ -2278,6 +2370,9 @@ function PixelWingApp() {
         unlockedMaps: nextUnlockedMaps,
       },
     }));
+    setUserProfile((prev) =>
+      prev ? { ...prev, selectedMap: mapId, unlockedMaps: nextUnlockedMaps } : prev,
+    );
     engineRef.current?.setModMap(null);
     engineRef.current?.setMap(mapId);
 
@@ -2288,8 +2383,12 @@ function PixelWingApp() {
           unlockedMaps: nextUnlockedMaps,
         });
         setUserProfile(updatedProfile);
+        setPendingCloudSync(false);
+        setCloudReadOnly(false);
       } catch (err) {
-        console.error('Error updating map preference:', err);
+        console.warn('Map preference saved locally (cloud sync pending):', err);
+        setPendingCloudSync(true);
+        setCloudReadOnly(true);
       }
     }
   };
@@ -3704,6 +3803,7 @@ function PixelWingApp() {
                 mpChannel={mpChannel}
                 isVerifiedSignedIn={Boolean(authUser?.emailVerified)}
                 p2pStatus={p2pStatus}
+                p2pTransport={p2pTransport}
                 unlockedRaceLevels={unlockedRaceLevels}
                 raceRandom={raceRandom}
                 raceLevelIndex={raceLevelIndex}
@@ -3761,6 +3861,19 @@ function PixelWingApp() {
                 onChangeLanguage={handleChangeLanguage}
                 onChangeGraphics={handleChangeGraphics}
                 onClose={() => setActiveModal('none')}
+                cloudSyncStatus={
+                  !authUser
+                    ? 'local'
+                    : cloudReadOnly
+                      ? 'read_only'
+                      : pendingCloudSync
+                        ? 'pending'
+                        : 'synced'
+                }
+                cloudSyncBusy={cloudSyncBusy}
+                onSyncNow={handleRetryCloudSync}
+                onExportBackup={handleExportBackup}
+                onImportBackup={handleImportBackup}
               />
             ) : activeModal === 'mods' ? (
               <ModsModal

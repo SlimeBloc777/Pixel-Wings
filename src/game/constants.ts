@@ -648,6 +648,6 @@ export const DISPLAY_NAME_MIN_LENGTH = 1;
 export const MAX_PLAUSIBLE_SCORE = 99999;
 export const MAX_PLAUSIBLE_COINS = 999999;
 export const STORAGE_KEY = 'pixel_wing_save_v1';
-export const APP_VERSION = '2.1.1';
+export const APP_VERSION = '2.2.0';
 export const UPDATE_SPLASH_TEXT = 'Bosses & Skins!';
 export const BUG_REPORT_URL = 'https://github.com/SlimeBloc777/pixel-wing-game/issues/new';

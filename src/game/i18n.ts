@@ -269,6 +269,19 @@ export interface TranslationStrings {
   mpOnlineJoinBtn: string;
   mpOnlineConnecting: string;
   mpOnlineDirectReady: string;
+  mpOnlineTurnReady: string;
+  mpOnlineRelayReady: string;
+  dataCloudTitle: string;
+  dataExportBtn: string;
+  dataImportBtn: string;
+  dataSyncNowBtn: string;
+  dataStatusSynced: string;
+  dataStatusPending: string;
+  dataStatusReadOnly: string;
+  dataStatusLocal: string;
+  dataExportOk: string;
+  dataImportOk: string;
+  dataImportErr: string;
   mpOnlineErrorFailed: string;
   mpOnlineErrorTimeout: string;
   partyTitle: string;
@@ -724,6 +737,19 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     mpOnlineJoinBtn: 'Unirse P2P',
     mpOnlineConnecting: 'Negociando conexión directa P2P…',
     mpOnlineDirectReady: 'Canal P2P activo: datos directos entre jugadores.',
+    mpOnlineTurnReady: 'Canal P2P activo vía TURN (compatible Safari/móvil).',
+    mpOnlineRelayReady: 'Relé en la nube activo (fallback automático Safari ↔ Android).',
+    dataCloudTitle: 'Datos y nube',
+    dataExportBtn: 'Exportar JSON',
+    dataImportBtn: 'Importar JSON',
+    dataSyncNowBtn: 'Sincronizar',
+    dataStatusSynced: 'Sincronizado',
+    dataStatusPending: 'Pendiente',
+    dataStatusReadOnly: 'Solo lectura',
+    dataStatusLocal: 'Solo local',
+    dataExportOk: 'Respaldo descargado.',
+    dataImportOk: 'Respaldo fusionado correctamente.',
+    dataImportErr: 'Archivo de respaldo no válido (máx. 256 KB).',
     mpOnlineErrorFailed: 'No se pudo establecer la conexión directa P2P.',
     mpOnlineErrorTimeout: 'Tiempo de espera P2P agotado. Intenta crear la sala de nuevo.',
     partyTitle: 'Modo Party',
@@ -1206,6 +1232,19 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     mpOnlineJoinBtn: 'Join P2P',
     mpOnlineConnecting: 'Negotiating direct P2P link…',
     mpOnlineDirectReady: 'P2P channel active: direct peer-to-peer data.',
+    mpOnlineTurnReady: 'P2P channel active via TURN (Safari/mobile friendly).',
+    mpOnlineRelayReady: 'Cloud relay active (auto fallback Safari ↔ Android).',
+    dataCloudTitle: 'Data & cloud',
+    dataExportBtn: 'Export JSON',
+    dataImportBtn: 'Import JSON',
+    dataSyncNowBtn: 'Sync now',
+    dataStatusSynced: 'Synced',
+    dataStatusPending: 'Pending',
+    dataStatusReadOnly: 'Read-only',
+    dataStatusLocal: 'Local only',
+    dataExportOk: 'Backup downloaded.',
+    dataImportOk: 'Backup merged successfully.',
+    dataImportErr: 'Invalid backup file (max 256 KB).',
     mpOnlineErrorFailed: 'Could not establish direct P2P connection.',
     mpOnlineErrorTimeout: 'P2P connection timed out. Try creating the room again.',
     partyTitle: 'Party Mode',
@@ -1688,6 +1727,19 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     mpOnlineJoinBtn: 'Entrar P2P',
     mpOnlineConnecting: 'Negociando conexão direta P2P…',
     mpOnlineDirectReady: 'Canal P2P ativo: dados diretos entre jogadores.',
+    mpOnlineTurnReady: 'Canal P2P ativo via TURN (Safari/móvel).',
+    mpOnlineRelayReady: 'Relé na nuvem ativo (fallback Safari ↔ Android).',
+    dataCloudTitle: 'Dados e nuvem',
+    dataExportBtn: 'Exportar JSON',
+    dataImportBtn: 'Importar JSON',
+    dataSyncNowBtn: 'Sincronizar',
+    dataStatusSynced: 'Sincronizado',
+    dataStatusPending: 'Pendente',
+    dataStatusReadOnly: 'Somente leitura',
+    dataStatusLocal: 'Somente local',
+    dataExportOk: 'Backup baixado.',
+    dataImportOk: 'Backup mesclado com sucesso.',
+    dataImportErr: 'Arquivo de backup inválido (máx. 256 KB).',
     mpOnlineErrorFailed: 'Não foi possível estabelecer a conexão direta P2P.',
     mpOnlineErrorTimeout: 'Tempo esgotado no P2P. Tente criar a sala novamente.',
     partyTitle: 'Modo Party',
@@ -2170,6 +2222,19 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     mpOnlineJoinBtn: 'Rejoindre P2P',
     mpOnlineConnecting: 'Négociation de la connexion P2P directe…',
     mpOnlineDirectReady: 'Canal P2P actif : données directes entre joueurs.',
+    mpOnlineTurnReady: 'Canal P2P actif via TURN (Safari/mobile).',
+    mpOnlineRelayReady: 'Relais cloud actif (bascule auto Safari ↔ Android).',
+    dataCloudTitle: 'Données et cloud',
+    dataExportBtn: 'Exporter JSON',
+    dataImportBtn: 'Importer JSON',
+    dataSyncNowBtn: 'Synchroniser',
+    dataStatusSynced: 'Synchronisé',
+    dataStatusPending: 'En attente',
+    dataStatusReadOnly: 'Lecture seule',
+    dataStatusLocal: 'Local uniquement',
+    dataExportOk: 'Sauvegarde téléchargée.',
+    dataImportOk: 'Sauvegarde fusionnée avec succès.',
+    dataImportErr: 'Fichier de sauvegarde invalide (max 256 Ko).',
     mpOnlineErrorFailed: 'Impossible d’établir la connexion P2P directe.',
     mpOnlineErrorTimeout: 'Délai P2P dépassé. Réessaie de créer le salon.',
     partyTitle: 'Mode Party',

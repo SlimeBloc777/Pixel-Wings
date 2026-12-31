@@ -9,6 +9,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  updateDoc,
   where,
   type Unsubscribe,
 } from 'firebase/firestore';
@@ -25,6 +26,8 @@ import type {
   PowerUpType,
 } from '../game/types';
 
+export type P2PTransportKind = 'idle' | 'connecting' | 'direct' | 'turn' | 'relay';
+
 export interface P2PCallbacks {
   onRoomUpdate: (room: LanRoomSnapshot | null, selfId: string | null) => void;
   onMatchStarted: (seed: number, room: LanRoomSnapshot) => void;
@@ -33,6 +36,7 @@ export interface P2PCallbacks {
   onLaserHit?: (event: { attackerId: string; attackerAlias: string; targetId: string }) => void;
   onError: (code: string) => void;
   onStatusChange: (status: 'idle' | 'connecting' | 'connected' | 'error') => void;
+  onTransportChange?: (kind: P2PTransportKind) => void;
 }
 
 interface OutgoingP2PState {
@@ -62,11 +66,39 @@ const P2P_COLORS = [
 ];
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const VALID_POWERS = new Set<string>(['shield', 'snowball', 'magnet', 'slowmo', 'laser', 'turbo']);
-const ICE_SERVERS: RTCIceServer[] = [
+const BASE_STUN_SERVERS: RTCIceServer[] = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },
 ];
+
+function buildIceServers(): { iceServers: RTCIceServer[]; hasTurn: boolean } {
+  const iceServers: RTCIceServer[] = [...BASE_STUN_SERVERS];
+  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
+  const rawUrls = (env.VITE_TURN_URLS ?? '').trim();
+  if (rawUrls) {
+    const urls = rawUrls
+      .split(',')
+      .map((u) => u.trim())
+      .filter((u) => u.startsWith('turn:') || u.startsWith('turns:') || u.startsWith('stun:'));
+    if (urls.length > 0) {
+      const turnEntry: RTCIceServer = { urls };
+      if (env.VITE_TURN_USERNAME) turnEntry.username = env.VITE_TURN_USERNAME;
+      if (env.VITE_TURN_CREDENTIAL) turnEntry.credential = env.VITE_TURN_CREDENTIAL;
+      iceServers.push(turnEntry);
+      return { iceServers, hasTurn: urls.some((u) => u.startsWith('turn')) };
+    }
+  }
+  return { iceServers, hasTurn: false };
+}
+
+function clampNum(val: number, min: number, max: number): number {
+  if (!Number.isFinite(val)) return min;
+  return Math.min(max, Math.max(min, val));
+}
+
 const STEAL_COOLDOWN_MS = 2500;
+const RELAY_THROTTLE_MS = 180;
+const P2P_HANDSHAKE_TIMEOUT_MS = 8_000;
 
 function generateRoomCode(): string {
   let out = '';
@@ -147,7 +179,14 @@ export class PixelWingP2PClient {
   private seenSignals = new Set<string>();
   private createdSignalIds: { roomCode: string; id: string }[] = [];
   private connectTimer: number | null = null;
+  private iceDisconnectTimer: number | null = null;
   private lastSendAt = 0;
+  private lastRelayWriteAt = 0;
+  private relayMode = false;
+  private relaySeedSeen = 0;
+  private relayUnsub: Unsubscribe[] = [];
+  private hasTurnConfigured = false;
+  private transportKind: P2PTransportKind = 'idle';
 
   constructor(callbacks: P2PCallbacks) {
     this.callbacks = callbacks;
@@ -179,11 +218,130 @@ export class PixelWingP2PClient {
     this.seenSignals.clear();
   }
 
+  private setTransport(kind: P2PTransportKind) {
+    if (this.transportKind === kind) return;
+    this.transportKind = kind;
+    this.callbacks.onTransportChange?.(kind);
+  }
+
+  private clearRelayListeners() {
+    for (const u of this.relayUnsub) {
+      try {
+        u();
+      } catch {
+        // ignore
+      }
+    }
+    this.relayUnsub = [];
+  }
+
   private clearConnectTimer() {
     if (this.connectTimer !== null) {
       window.clearTimeout(this.connectTimer);
       this.connectTimer = null;
     }
+    if (this.iceDisconnectTimer !== null) {
+      window.clearTimeout(this.iceDisconnectTimer);
+      this.iceDisconnectTimer = null;
+    }
+  }
+
+  private activateCloudRelay(roomCode: string) {
+    if (this.destroyed || !this.room || this.room.code !== roomCode) return;
+    if (this.relayMode) return;
+    this.relayMode = true;
+    this.clearConnectTimer();
+    this.setTransport('relay');
+    this.callbacks.onStatusChange('connected');
+    this.ensureRelayListeners(roomCode);
+    this.callbacks.onRoomUpdate(this.room, this.selfId);
+  }
+
+  private ensureRelayListeners(roomCode: string) {
+    if (this.relayUnsub.length > 0 || !this.selfId) return;
+    const roomDocRef = doc(db, 'lanRooms', roomCode);
+    const unsubRoom = onSnapshot(
+      roomDocRef,
+      (snap) => {
+        if (this.destroyed || !this.room || this.room.code !== roomCode || !snap.exists()) return;
+        const rd = snap.data();
+        const nextStatus = rd.status === 'playing' ? 'playing' : 'lobby';
+        const nextSeed = Number(rd.seed || this.room.seed || 1);
+        const nextMode =
+          rd.gameMode === 'battle' || rd.gameMode === 'race' ? rd.gameMode : this.room.gameMode;
+        const startedNow =
+          !this.isHost && nextStatus === 'playing' && nextSeed !== this.relaySeedSeen;
+        this.room = {
+          ...this.room,
+          status: nextStatus,
+          seed: nextSeed,
+          gameMode: nextMode,
+          mapId: sanitizeMap(rd.mapId),
+        };
+        if (startedNow) {
+          this.relaySeedSeen = nextSeed;
+          this.callbacks.onMatchStarted(nextSeed, this.room);
+        } else if (this.relayMode) {
+          this.callbacks.onRoomUpdate(this.room, this.selfId);
+        }
+      },
+      () => {
+        // ignore transient snapshot error
+      },
+    );
+
+    const playersQ = query(
+      collection(db, 'lanRooms', roomCode, 'players'),
+      where('roomCode', '==', roomCode),
+      limit(16),
+    );
+    const unsubPlayers = onSnapshot(
+      playersQ,
+      (snap) => {
+        if (this.destroyed || !this.room || this.room.code !== roomCode) return;
+        const nextPlayers: LanPlayerState[] = [];
+        for (const docSnap of snap.docs) {
+          const d = docSnap.data();
+          const pid = String(d.uid || docSnap.id);
+          const existing = this.room.players.find((p) => p.id === pid);
+          const player: LanPlayerState = {
+            id: pid,
+            alias: sanitizeAlias(d.alias),
+            skinId: sanitizeSkin(d.skinId),
+            color: sanitizeColor(d.color),
+            isHost: Boolean(d.isHost),
+            y: Number(d.y ?? 200),
+            vy: Number(d.vy ?? 0),
+            angle: Number(d.angle ?? 0),
+            score: Number(d.score ?? 0),
+            alive: Boolean(d.alive),
+            lives: existing?.lives ?? (this.room.gameMode === 'battle' ? BATTLE_MAX_LIVES : 1),
+            activePowerUp: sanitizePower(d.activePowerUp),
+            ...(typeof d.raceProgress === 'number' ? { raceProgress: d.raceProgress } : {}),
+            ...(typeof d.raceLap === 'number' ? { raceLap: d.raceLap } : {}),
+          };
+          nextPlayers.push(player);
+          if (pid !== this.selfId && (this.relayMode || !this.channels.has(pid))) {
+            this.callbacks.onPlayerState(player);
+          }
+        }
+        // If host sees a guest whose DataChannel hasn't opened yet, show them in lobby smoothly.
+        if (this.isHost && nextPlayers.length > this.room.players.length) {
+          this.room = { ...this.room, players: nextPlayers };
+          this.callbacks.onRoomUpdate(this.room, this.selfId);
+        } else if (this.relayMode) {
+          this.room = { ...this.room, players: nextPlayers };
+          if (this.room.status === 'lobby') {
+            this.callbacks.onRoomUpdate(this.room, this.selfId);
+          }
+        }
+      },
+      () => {
+        // ignore transient snapshot error
+      },
+    );
+
+    this.relayUnsub.push(unsubRoom, unsubPlayers);
   }
 
   private closeAllPeers() {
@@ -263,6 +421,8 @@ export class PixelWingP2PClient {
 
     ch.onopen = () => {
       this.clearConnectTimer();
+      this.relayMode = false;
+      this.setTransport(this.hasTurnConfigured ? 'turn' : 'direct');
       this.callbacks.onStatusChange('connected');
       if (!this.isHost && this.selfId) {
         // Introduce ourselves to the host once the data channel is open
@@ -431,7 +591,9 @@ export class PixelWingP2PClient {
         // ignore
       }
     }
-    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    const { iceServers, hasTurn } = buildIceServers();
+    this.hasTurnConfigured = hasTurn;
+    const pc = new RTCPeerConnection({ iceServers, iceCandidatePoolSize: 4 });
     this.peers.set(remoteId, pc);
 
     pc.onicecandidate = (ev) => {
@@ -440,10 +602,31 @@ export class PixelWingP2PClient {
       }
     };
 
+    pc.oniceconnectionstatechange = () => {
+      if (this.destroyed) return;
+      const st = pc.iceConnectionState;
+      if (st === 'failed') {
+        // Safari/iOS strict NAT fallback: seamlessly switch to Firestore Cloud Relay
+        this.activateCloudRelay(roomCode);
+      } else if (st === 'disconnected') {
+        if (this.iceDisconnectTimer !== null) window.clearTimeout(this.iceDisconnectTimer);
+        this.iceDisconnectTimer = window.setTimeout(() => {
+          if (!this.destroyed && (pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed')) {
+            this.activateCloudRelay(roomCode);
+          }
+        }, 3_000);
+      } else if (st === 'connected' || st === 'completed') {
+        if (this.iceDisconnectTimer !== null) {
+          window.clearTimeout(this.iceDisconnectTimer);
+          this.iceDisconnectTimer = null;
+        }
+      }
+    };
+
     pc.onconnectionstatechange = () => {
+      if (this.destroyed) return;
       if (pc.connectionState === 'failed') {
-        this.callbacks.onStatusChange('error');
-        this.callbacks.onError('P2P_FAILED');
+        this.activateCloudRelay(roomCode);
       }
     };
 
@@ -585,6 +768,7 @@ export class PixelWingP2PClient {
         seed,
         mapId: safeMap,
         maxPlayers: 8,
+        gameMode: this.gameMode,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -630,6 +814,8 @@ export class PixelWingP2PClient {
         players: [selfPlayer],
       };
       this.attachSignalListener(code, authUser.uid);
+      this.ensureRelayListeners(code);
+      this.setTransport(buildIceServers().hasTurn ? 'turn' : 'direct');
       this.callbacks.onStatusChange('connected');
       this.callbacks.onRoomUpdate(this.room, this.selfId);
       return true;
@@ -707,6 +893,8 @@ export class PixelWingP2PClient {
         players: [],
       };
       this.attachSignalListener(code, authUser.uid);
+      this.ensureRelayListeners(code);
+      this.setTransport('connecting');
 
       const pc = this.createPeerConnection(code, hostId);
       const dc = pc.createDataChannel('pw', { ordered: true });
@@ -719,10 +907,10 @@ export class PixelWingP2PClient {
       this.clearConnectTimer();
       this.connectTimer = window.setTimeout(() => {
         if (!this.destroyed && this.channels.size === 0) {
-          this.callbacks.onStatusChange('error');
-          this.callbacks.onError('P2P_TIMEOUT');
+          // Safari/Android NAT fallback: keep players connected via Cloud Relay instead of failing!
+          this.activateCloudRelay(code);
         }
-      }, 12_000);
+      }, P2P_HANDSHAKE_TIMEOUT_MS);
       return true;
     } catch (err) {
       this.callbacks.onStatusChange('error');
@@ -747,7 +935,17 @@ export class PixelWingP2PClient {
     }));
     this.stealCooldowns.clear();
     this.room = { ...this.room, status: 'playing', seed, gameMode: this.gameMode, players };
+    this.relaySeedSeen = seed;
     this.broadcastP2P({ type: 'p2p_start', seed, room: this.room });
+    // Mirror start state to room doc so any peer in Cloud Relay mode starts synchronously.
+    if (this.relayMode || this.channels.size < Math.max(0, players.length - 1)) {
+      void updateDoc(doc(db, 'lanRooms', this.room.code), {
+        status: 'playing',
+        seed,
+        gameMode: this.gameMode,
+        updatedAt: serverTimestamp(),
+      }).catch(() => {});
+    }
     this.callbacks.onMatchStarted(seed, this.room);
   }
 
@@ -787,6 +985,35 @@ export class PixelWingP2PClient {
     this.room = { ...this.room, players: nextPlayers };
 
     this.broadcastP2P({ type: 'p2p_state', player: me });
+
+    // Cloud Relay fallback write (strictly clamped to firestore.rules isValidLanPlayer bounds).
+    if (
+      (this.relayMode || (this.channels.size === 0 && this.room.players.length > 1)) &&
+      (urgent || now - this.lastRelayWriteAt >= RELAY_THROTTLE_MS)
+    ) {
+      this.lastRelayWriteAt = now;
+      const patch: Record<string, unknown> = {
+        alias: this.alias,
+        skinId: sanitizeSkin(state.skinId || this.skinId),
+        color: sanitizeColor(me.color),
+        y: clampNum(state.y, -40, 600),
+        vy: clampNum(state.vy, -900, 900),
+        angle: clampNum(state.angle, -2.5, 2.5),
+        score: Math.min(99999, Math.max(0, Math.floor(Number.isFinite(state.score) ? state.score : 0))),
+        alive: Boolean(state.alive),
+        activePowerUp: sanitizePower(state.activePowerUp),
+        updatedAt: serverTimestamp(),
+      };
+      if (typeof state.raceProgress === 'number' && Number.isFinite(state.raceProgress)) {
+        patch.raceProgress = clampNum(state.raceProgress, 0, 500000);
+      }
+      if (typeof state.raceLap === 'number' && Number.isFinite(state.raceLap)) {
+        patch.raceLap = Math.min(4, Math.max(1, Math.floor(state.raceLap)));
+      }
+      void updateDoc(doc(db, 'lanRooms', this.room.code, 'players', this.selfId), patch).catch(
+        () => {},
+      );
+    }
   }
 
   public requestSteal(targetId: string, _powerType: PowerUpType) {
@@ -823,6 +1050,7 @@ export class PixelWingP2PClient {
   public leaveRoom(emitCallback = true) {
     this.clearConnectTimer();
     this.clearListeners();
+    this.clearRelayListeners();
     this.closeAllPeers();
     const prevRoom = this.room;
     const prevSelf = this.selfId;
@@ -830,6 +1058,9 @@ export class PixelWingP2PClient {
     this.room = null;
     this.hostId = null;
     this.isHost = false;
+    this.relayMode = false;
+    this.relaySeedSeen = 0;
+    this.setTransport('idle');
 
     void this.cleanupSignals();
     if (prevRoom && prevSelf) {
