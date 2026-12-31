@@ -251,6 +251,7 @@ interface PixelWingAndroidBridge {
   setTargetRefreshRate?: (fps: number) => void;
   checkForUpdates?: () => void;
   downloadAndInstallUpdate?: (apkUrl: string, tag: string) => boolean;
+  shareModJson?: (filename: string, json: string) => boolean;
   haptic?: (kind: string) => void;
 }
 
@@ -3958,6 +3959,10 @@ function PixelWingApp() {
                 onDeleteMod={handleDeleteMod}
                 onParseMod={validateAndParseModJson}
                 onCopySuccess={() => arcadeAudio.click()}
+                canCreateMods={isAndroidRuntime}
+                onShareModJson={(filename, json) =>
+                  Boolean(getPixelWingAndroidBridge()?.shareModJson?.(filename, json))
+                }
                 onClose={() => setActiveModal('settings')}
               />
             ) : (

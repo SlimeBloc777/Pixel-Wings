@@ -4,6 +4,7 @@ export const MOD_STORAGE_KEY = 'pixel_wing_mods_v1';
 export const MAX_MODS = 20;
 export const MAX_SKINS_PER_MOD = 10;
 export const MAX_MAPS_PER_MOD = 10;
+export const MAX_MOD_JSON_BYTES = 256 * 1024;
 
 export interface ModBirdSkin {
   id: string;
@@ -533,4 +534,94 @@ export function createSampleModTemplate(): ModPack {
 
 export function createSampleModTemplateJson(): string {
   return JSON.stringify(createSampleModTemplate(), null, 2);
+}
+
+export const CLASSIC_BASE_SKIN_COLORS: Omit<ModBirdSkin, 'id' | 'name'> = {
+  body: '#f7d51d',
+  bodyDark: '#d99b08',
+  bodyLight: '#fff08a',
+  belly: '#fef3c7',
+  wing: '#ffffff',
+  beak: '#f97316',
+  beakDark: '#c2410c',
+  outline: '#1e1b18',
+};
+
+export const DEFAULT_BASE_MAP_COLORS: Omit<ModMapTheme, 'id' | 'name'> = {
+  skyPreviewTop: '#4dc1cb',
+  skyPreviewBottom: '#a7ebf0',
+  horizonColor: '#76b69d',
+  accentColor: '#56c25b',
+  groundTop: '#73bf2e',
+  groundBody: '#ded895',
+  pipeBase: '#5bb333',
+  pipeLight: '#9ee558',
+};
+
+export function slugifyModId(raw: string, fallback = 'custom_mod'): string {
+  const normalized = raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '_')
+    .replace(/^[_-]+|[_-]+$/g, '')
+    .slice(0, 32);
+  return SAFE_ID_RE.test(normalized) ? normalized : fallback;
+}
+
+export function adjustHexBrightness(hex: string, factor: number): string {
+  const cleaned = hex.trim();
+  if (!HEX_COLOR_RE.test(cleaned)) return cleaned;
+  const num = parseInt(cleaned.slice(1), 16);
+  const r = Math.min(255, Math.max(0, Math.round(((num >> 16) & 255) * factor)));
+  const g = Math.min(255, Math.max(0, Math.round(((num >> 8) & 255) * factor)));
+  const b = Math.min(255, Math.max(0, Math.round((num & 255) * factor)));
+  const toHex = (c: number) => c.toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+export function createDefaultModBirdFromClassic(index: number): ModBirdSkin {
+  const num = Math.max(1, index);
+  return {
+    id: `ave_${num}`,
+    name: `Ave ${num}`,
+    ...CLASSIC_BASE_SKIN_COLORS,
+  };
+}
+
+export function createDefaultModMap(index: number): ModMapTheme {
+  const num = Math.max(1, index);
+  return {
+    id: `mapa_${num}`,
+    name: `Mapa ${num}`,
+    ...DEFAULT_BASE_MAP_COLORS,
+  };
+}
+
+export function createEmptyModDraft(): ModPack {
+  return {
+    id: 'mi_mod_apk',
+    name: 'Mi Mod',
+    version: '1.0.0',
+    author: 'Creador',
+    description: '',
+    enabled: true,
+    skins: [createDefaultModBirdFromClassic(1)],
+    maps: [],
+    physics: {
+      gravityScale: 1,
+      flapScale: 1,
+      speedScale: 1,
+      gapScale: 1,
+      maxFallScale: 1,
+    },
+  };
+}
+
+export function getUtf8ByteLength(str: string): number {
+  try {
+    return new TextEncoder().encode(str).length;
+  } catch {
+    return str.length * 2;
+  }
 }

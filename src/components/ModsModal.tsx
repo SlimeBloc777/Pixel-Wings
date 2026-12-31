@@ -5,6 +5,7 @@ import {
   Copy,
   Download,
   FileJson,
+  Plus,
   Puzzle,
   Trash2,
   Upload,
@@ -19,6 +20,7 @@ import {
   type ModStoreState,
   type ModValidationErrorCode,
 } from '../game/mods';
+import { ModCreatorModal } from './ModCreatorModal';
 import { PixelBirdPreview } from './PixelBirdPreview';
 
 interface ModsModalProps {
@@ -31,6 +33,8 @@ interface ModsModalProps {
     rawJson: string,
   ) => { ok: true; mod: ModPack } | { ok: false; errorCode: ModValidationErrorCode; detail?: string };
   onCopySuccess?: () => void;
+  canCreateMods?: boolean;
+  onShareModJson?: (filename: string, json: string) => boolean;
   onClose: () => void;
 }
 
@@ -42,9 +46,12 @@ export function ModsModal({
   onDeleteMod,
   onParseMod,
   onCopySuccess,
+  canCreateMods = false,
+  onShareModJson,
   onClose,
 }: ModsModalProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [creatorOpen, setCreatorOpen] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -142,6 +149,23 @@ export function ModsModal({
     return parts.join(' · ');
   };
 
+  if (creatorOpen && canCreateMods) {
+    return (
+      <ModCreatorModal
+        t={t}
+        onBack={() => setCreatorOpen(false)}
+        onShareJson={onShareModJson}
+        onActionSound={onCopySuccess}
+        onInstall={(mod) => {
+          onInstallMod(mod);
+          setCreatorOpen(false);
+          setErrorMsg(null);
+          setSuccessMsg(t.modInstalledMsg(mod.name));
+        }}
+      />
+    );
+  }
+
   return (
     <div className="flex flex-col gap-3 max-h-[78dvh] overflow-y-auto pr-0.5">
       <div className="flex items-center justify-between pb-2.5 border-b border-[#263854]">
@@ -160,6 +184,21 @@ export function ModsModal({
       </div>
 
       <p className="text-xs text-slate-300 leading-relaxed">{t.modsSubtitle}</p>
+
+      {canCreateMods && (
+        <button
+          type="button"
+          onClick={() => {
+            setErrorMsg(null);
+            setSuccessMsg(null);
+            setCreatorOpen(true);
+          }}
+          className="w-full min-h-[42px] px-3 py-2 rounded-lg bg-gradient-to-r from-amber-400 to-orange-400 hover:from-amber-300 hover:to-orange-300 text-slate-950 text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+        >
+          <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>{t.modsCreateBtn}</span>
+        </button>
+      )}
 
       {physicsActive && (
         <div

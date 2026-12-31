@@ -155,6 +155,55 @@ export interface TranslationStrings {
     | 'max_mods',
     string
   >;
+  modsCreateBtn: string;
+  modCreatorTitle: string;
+  modCreatorBack: string;
+  modCreatorTabGeneral: string;
+  modCreatorTabBirds: string;
+  modCreatorTabMaps: string;
+  modCreatorTabPhysics: string;
+  modCreatorNameLabel: string;
+  modCreatorIdLabel: string;
+  modCreatorVersionLabel: string;
+  modCreatorAuthorLabel: string;
+  modCreatorDescLabel: string;
+  modCreatorAddBird: string;
+  modCreatorDuplicate: string;
+  modCreatorAutoShade: string;
+  modCreatorResetClassic: string;
+  modCreatorAddMap: string;
+  modCreatorResetDefault: string;
+  modCreatorPreviewLabel: string;
+  modCreatorPhysicsNote: string;
+  modCreatorResetPhysics: string;
+  modCreatorEmptyBirds: string;
+  modCreatorEmptyMaps: string;
+  modCreatorInstallLocal: string;
+  modCreatorExportJson: string;
+  modCreatorShareNative: string;
+  modCreatorCopyJson: string;
+  modCreatorSharedMsg: string;
+  modCreatorExportedMsg: string;
+  modCreatorTooLargeMsg: string;
+  modCreatorBirdColorLabels: Record<
+    'body' | 'bodyDark' | 'bodyLight' | 'belly' | 'wing' | 'beak' | 'beakDark' | 'outline',
+    string
+  >;
+  modCreatorMapColorLabels: Record<
+    | 'skyPreviewTop'
+    | 'skyPreviewBottom'
+    | 'horizonColor'
+    | 'accentColor'
+    | 'groundTop'
+    | 'groundBody'
+    | 'pipeBase'
+    | 'pipeLight',
+    string
+  >;
+  modCreatorPhysicsLabels: Record<
+    'gravityScale' | 'flapScale' | 'speedScale' | 'gapScale' | 'maxFallScale',
+    string
+  >;
   on: string;
   off: string;
   floatStreak: (n: number) => string;
@@ -575,6 +624,63 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
       invalid_hex: 'Color hexadecimal inválido (usa #RRGGBB).',
       empty_mod: 'El mod debe incluir al menos una skin, un mapa o ajustes de física.',
       max_mods: 'Límite máximo de 20 mods alcanzado.',
+    },
+    modsCreateBtn: 'Crear mod',
+    modCreatorTitle: 'Creador de mods',
+    modCreatorBack: 'Volver',
+    modCreatorTabGeneral: 'General',
+    modCreatorTabBirds: 'Aves',
+    modCreatorTabMaps: 'Mapas',
+    modCreatorTabPhysics: 'Físicas',
+    modCreatorNameLabel: 'Nombre del mod',
+    modCreatorIdLabel: 'ID (archivo)',
+    modCreatorVersionLabel: 'Versión',
+    modCreatorAuthorLabel: 'Autor',
+    modCreatorDescLabel: 'Descripción',
+    modCreatorAddBird: 'Añadir ave',
+    modCreatorDuplicate: 'Duplicar',
+    modCreatorAutoShade: 'Auto-sombras',
+    modCreatorResetClassic: 'Base clásica',
+    modCreatorAddMap: 'Añadir mapa',
+    modCreatorResetDefault: 'Base clásica',
+    modCreatorPreviewLabel: 'Vista previa',
+    modCreatorPhysicsNote: 'Si modificas la física, el ranking global se pausará mientras el mod esté activo.',
+    modCreatorResetPhysics: 'Restablecer a 1.0x',
+    modCreatorEmptyBirds: 'Aún no hay aves personalizadas. Añade una basada en la skin clásica.',
+    modCreatorEmptyMaps: 'Aún no hay mapas personalizados. Añade uno para editar cielo, suelo y tubos.',
+    modCreatorInstallLocal: 'Instalar',
+    modCreatorExportJson: 'Descargar JSON',
+    modCreatorShareNative: 'Compartir',
+    modCreatorCopyJson: 'Copiar JSON',
+    modCreatorSharedMsg: 'JSON listo para compartir.',
+    modCreatorExportedMsg: 'Archivo JSON exportado.',
+    modCreatorTooLargeMsg: 'El mod supera el tamaño máximo permitido (256 KB).',
+    modCreatorBirdColorLabels: {
+      body: 'Cuerpo',
+      bodyDark: 'Sombra',
+      bodyLight: 'Brillo',
+      belly: 'Pecho',
+      wing: 'Ala',
+      beak: 'Pico',
+      beakDark: 'Pico sombra',
+      outline: 'Borde',
+    },
+    modCreatorMapColorLabels: {
+      skyPreviewTop: 'Cielo arriba',
+      skyPreviewBottom: 'Cielo abajo',
+      horizonColor: 'Horizonte',
+      accentColor: 'Acento',
+      groundTop: 'Suelo borde',
+      groundBody: 'Suelo base',
+      pipeBase: 'Tubo base',
+      pipeLight: 'Tubo luz',
+    },
+    modCreatorPhysicsLabels: {
+      gravityScale: 'Gravedad',
+      flapScale: 'Salto',
+      speedScale: 'Velocidad',
+      gapScale: 'Hueco tubos',
+      maxFallScale: 'Caída máx.',
     },
     on: 'Sí',
     off: 'No',
@@ -1071,6 +1177,63 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
       empty_mod: 'Mod must include at least one skin, map, or physics tweak.',
       max_mods: 'Maximum of 20 mods reached.',
     },
+    modsCreateBtn: 'Create mod',
+    modCreatorTitle: 'Mod Creator',
+    modCreatorBack: 'Back',
+    modCreatorTabGeneral: 'General',
+    modCreatorTabBirds: 'Birds',
+    modCreatorTabMaps: 'Maps',
+    modCreatorTabPhysics: 'Physics',
+    modCreatorNameLabel: 'Mod name',
+    modCreatorIdLabel: 'ID (filename)',
+    modCreatorVersionLabel: 'Version',
+    modCreatorAuthorLabel: 'Author',
+    modCreatorDescLabel: 'Description',
+    modCreatorAddBird: 'Add bird',
+    modCreatorDuplicate: 'Duplicate',
+    modCreatorAutoShade: 'Auto-shade',
+    modCreatorResetClassic: 'Classic base',
+    modCreatorAddMap: 'Add map',
+    modCreatorResetDefault: 'Classic base',
+    modCreatorPreviewLabel: 'Preview',
+    modCreatorPhysicsNote: 'Tweaking physics pauses global leaderboard submission while this mod is active.',
+    modCreatorResetPhysics: 'Reset to 1.0x',
+    modCreatorEmptyBirds: 'No custom birds yet. Add one starting from the classic default skin.',
+    modCreatorEmptyMaps: 'No custom maps yet. Add one to customize sky, ground, and pipes.',
+    modCreatorInstallLocal: 'Install',
+    modCreatorExportJson: 'Download JSON',
+    modCreatorShareNative: 'Share',
+    modCreatorCopyJson: 'Copy JSON',
+    modCreatorSharedMsg: 'JSON ready to share.',
+    modCreatorExportedMsg: 'JSON file exported.',
+    modCreatorTooLargeMsg: 'Mod exceeds the maximum allowed size (256 KB).',
+    modCreatorBirdColorLabels: {
+      body: 'Body',
+      bodyDark: 'Shadow',
+      bodyLight: 'Highlight',
+      belly: 'Belly',
+      wing: 'Wing',
+      beak: 'Beak',
+      beakDark: 'Beak shade',
+      outline: 'Outline',
+    },
+    modCreatorMapColorLabels: {
+      skyPreviewTop: 'Sky top',
+      skyPreviewBottom: 'Sky bottom',
+      horizonColor: 'Horizon',
+      accentColor: 'Accent',
+      groundTop: 'Ground top',
+      groundBody: 'Ground base',
+      pipeBase: 'Pipe base',
+      pipeLight: 'Pipe light',
+    },
+    modCreatorPhysicsLabels: {
+      gravityScale: 'Gravity',
+      flapScale: 'Flap',
+      speedScale: 'Speed',
+      gapScale: 'Pipe gap',
+      maxFallScale: 'Max fall',
+    },
     on: 'On',
     off: 'Off',
     floatStreak: (n) => `+${n} STREAK!`,
@@ -1566,6 +1729,63 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
       empty_mod: 'O mod deve incluir uma skin, mapa ou ajuste de física.',
       max_mods: 'Limite máximo de 20 mods atingido.',
     },
+    modsCreateBtn: 'Criar mod',
+    modCreatorTitle: 'Criador de mods',
+    modCreatorBack: 'Voltar',
+    modCreatorTabGeneral: 'Geral',
+    modCreatorTabBirds: 'Aves',
+    modCreatorTabMaps: 'Mapas',
+    modCreatorTabPhysics: 'Física',
+    modCreatorNameLabel: 'Nome do mod',
+    modCreatorIdLabel: 'ID (arquivo)',
+    modCreatorVersionLabel: 'Versão',
+    modCreatorAuthorLabel: 'Autor',
+    modCreatorDescLabel: 'Descrição',
+    modCreatorAddBird: 'Adicionar ave',
+    modCreatorDuplicate: 'Duplicar',
+    modCreatorAutoShade: 'Auto-sombra',
+    modCreatorResetClassic: 'Base clássica',
+    modCreatorAddMap: 'Adicionar mapa',
+    modCreatorResetDefault: 'Base clássica',
+    modCreatorPreviewLabel: 'Prévia',
+    modCreatorPhysicsNote: 'Alterar a física pausa o envio ao ranking global enquanto o mod estiver ativo.',
+    modCreatorResetPhysics: 'Restaurar 1.0x',
+    modCreatorEmptyBirds: 'Nenhuma ave personalizada. Adicione uma baseada na skin clássica.',
+    modCreatorEmptyMaps: 'Nenhum mapa personalizado. Adicione um para editar céu, chão e canos.',
+    modCreatorInstallLocal: 'Instalar',
+    modCreatorExportJson: 'Baixar JSON',
+    modCreatorShareNative: 'Compartilhar',
+    modCreatorCopyJson: 'Copiar JSON',
+    modCreatorSharedMsg: 'JSON pronto para compartilhar.',
+    modCreatorExportedMsg: 'Arquivo JSON exportado.',
+    modCreatorTooLargeMsg: 'O mod ultrapassa o tamanho máximo permitido (256 KB).',
+    modCreatorBirdColorLabels: {
+      body: 'Corpo',
+      bodyDark: 'Sombra',
+      bodyLight: 'Brilho',
+      belly: 'Peito',
+      wing: 'Asa',
+      beak: 'Bico',
+      beakDark: 'Bico sombra',
+      outline: 'Contorno',
+    },
+    modCreatorMapColorLabels: {
+      skyPreviewTop: 'Céu topo',
+      skyPreviewBottom: 'Céu base',
+      horizonColor: 'Horizonte',
+      accentColor: 'Destaque',
+      groundTop: 'Chão topo',
+      groundBody: 'Chão base',
+      pipeBase: 'Cano base',
+      pipeLight: 'Cano luz',
+    },
+    modCreatorPhysicsLabels: {
+      gravityScale: 'Gravidade',
+      flapScale: 'Pulo',
+      speedScale: 'Velocidade',
+      gapScale: 'Vão canos',
+      maxFallScale: 'Queda máx.',
+    },
     on: 'Sim',
     off: 'Não',
     floatStreak: (n) => `+${n} SEQ.!`,
@@ -2060,6 +2280,63 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
       invalid_hex: 'Couleur hexadécimale invalide (#RRGGBB).',
       empty_mod: 'Le mod doit inclure au moins un skin, une carte ou un réglage physique.',
       max_mods: 'Limite maximale de 20 mods atteinte.',
+    },
+    modsCreateBtn: 'Créer un mod',
+    modCreatorTitle: 'Créateur de mods',
+    modCreatorBack: 'Retour',
+    modCreatorTabGeneral: 'Général',
+    modCreatorTabBirds: 'Oiseaux',
+    modCreatorTabMaps: 'Cartes',
+    modCreatorTabPhysics: 'Physique',
+    modCreatorNameLabel: 'Nom du mod',
+    modCreatorIdLabel: 'ID (fichier)',
+    modCreatorVersionLabel: 'Version',
+    modCreatorAuthorLabel: 'Auteur',
+    modCreatorDescLabel: 'Description',
+    modCreatorAddBird: 'Ajouter oiseau',
+    modCreatorDuplicate: 'Dupliquer',
+    modCreatorAutoShade: 'Ombres auto',
+    modCreatorResetClassic: 'Base classique',
+    modCreatorAddMap: 'Ajouter carte',
+    modCreatorResetDefault: 'Base classique',
+    modCreatorPreviewLabel: 'Aperçu',
+    modCreatorPhysicsNote: 'Modifier la physique suspend l’envoi au classement global tant que le mod est actif.',
+    modCreatorResetPhysics: 'Réinitialiser à 1.0x',
+    modCreatorEmptyBirds: 'Aucun oiseau personnalisé. Ajoutez-en un basé sur le skin classique.',
+    modCreatorEmptyMaps: 'Aucune carte personnalisée. Ajoutez-en une pour modifier le ciel, le sol et les tuyaux.',
+    modCreatorInstallLocal: 'Installer',
+    modCreatorExportJson: 'Télécharger JSON',
+    modCreatorShareNative: 'Partager',
+    modCreatorCopyJson: 'Copier JSON',
+    modCreatorSharedMsg: 'JSON prêt à partager.',
+    modCreatorExportedMsg: 'Fichier JSON exporté.',
+    modCreatorTooLargeMsg: 'Le mod dépasse la taille maximale autorisée (256 Ko).',
+    modCreatorBirdColorLabels: {
+      body: 'Corps',
+      bodyDark: 'Ombre',
+      bodyLight: 'Reflet',
+      belly: 'Ventre',
+      wing: 'Aile',
+      beak: 'Bec',
+      beakDark: 'Ombre bec',
+      outline: 'Contour',
+    },
+    modCreatorMapColorLabels: {
+      skyPreviewTop: 'Ciel haut',
+      skyPreviewBottom: 'Ciel bas',
+      horizonColor: 'Horizon',
+      accentColor: 'Accent',
+      groundTop: 'Sol bord',
+      groundBody: 'Sol base',
+      pipeBase: 'Tuyau base',
+      pipeLight: 'Tuyau lumière',
+    },
+    modCreatorPhysicsLabels: {
+      gravityScale: 'Gravité',
+      flapScale: 'Saut',
+      speedScale: 'Vitesse',
+      gapScale: 'Écart tuyaux',
+      maxFallScale: 'Chute max.',
     },
     on: 'Oui',
     off: 'Non',

@@ -2,6 +2,7 @@ package com.pixelwing.game
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.os.Build
@@ -181,6 +182,43 @@ class PixelWingBridge(
     @JavascriptInterface
     fun signOutGoogle() {
         authManager.signOutGoogle()
+    }
+
+    @JavascriptInterface
+    fun shareModJson(filename: String?, json: String?): Boolean {
+        val payload = json?.trim().orEmpty()
+        if (payload.isEmpty()) return false
+        val byteLen = payload.toByteArray(Charsets.UTF_8).size
+        if (byteLen > 256 * 1024) return false
+
+        val cleanBase = (filename ?: "pixel-wing-mod")
+            .removeSuffix(".json")
+            .replace(Regex("[^a-zA-Z0-9_-]"), "_")
+            .trim('_')
+            .take(40)
+            .ifEmpty { "pixel-wing-mod" }
+        val safeName = "$cleanBase.json"
+
+        return try {
+            activity.runOnUiThread {
+                try {
+                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/json"
+                        putExtra(Intent.EXTRA_SUBJECT, safeName)
+                        putExtra(Intent.EXTRA_TEXT, payload)
+                    }
+                    val chooser = Intent.createChooser(sendIntent, safeName).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    activity.startActivity(chooser)
+                } catch (_: Exception) {
+                    // Sin apps compatibles para compartir JSON
+                }
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     @JavascriptInterface
