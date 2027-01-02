@@ -45,8 +45,8 @@ android {
         applicationId = "com.pixelwing.game"
         minSdk = 24
         targetSdk = 35
-        versionCode = 16
-        versionName = "3.0.0"
+        versionCode = 18
+        versionName = "4.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

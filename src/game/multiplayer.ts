@@ -384,3 +384,59 @@ export function simulateBotMinigameScore(
   return Math.max(2, Math.round(base * params.partyScoreFactor));
 }
 
+export interface PartyParticipant {
+  id: string;
+  alias: string;
+  color: string;
+  skinId: BirdSkinId;
+  isBot: boolean;
+  isHost?: boolean;
+  difficulty: BotDifficulty;
+  pos: number;
+  coins: number;
+  stars: number;
+}
+
+export type PartyPhase =
+  | 'board'
+  | 'minigame_intro'
+  | 'minigame_play'
+  | 'minigame_outcome'
+  | 'minigame_results'
+  | 'finished';
+
+export interface PartyMiniResult {
+  id: string;
+  alias: string;
+  score: number;
+  bonus: number;
+  isBot: boolean;
+  color: string;
+  skinId: BirdSkinId;
+}
+
+export interface PartySyncState {
+  participants: PartyParticipant[];
+  round: number;
+  turnIndex: number;
+  phase: PartyPhase;
+  diceValue: number | null;
+  lastEvent: string;
+  activeMinigame: PartyMinigameId;
+  miniResults: PartyMiniResult[];
+  lastMove?: {
+    actorId: string;
+    from: number;
+    to: number;
+    steps: number[];
+    roll: number;
+    seq: number;
+  } | null;
+  seq: number;
+}
+
+export type PartyPacket =
+  | { kind: 'state'; state: PartySyncState }
+  | { kind: 'roll_req'; actorId: string }
+  | { kind: 'mg_score'; playerId: string; score: number; won?: boolean }
+  | { kind: 'next_req'; playerId: string };

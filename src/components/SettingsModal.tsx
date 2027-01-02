@@ -200,6 +200,23 @@ export function SettingsModal({
         </div>
       </div>
 
+      {/* Party board render mode (3D Voxel vs 2D Renewed) */}
+      <div className="space-y-2">
+        <div className="text-xs font-medium text-slate-300">{t.partyBoardLabel}</div>
+        <div className="grid grid-cols-2 gap-2">
+          {(['3d', '2d'] as const).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => onChangeGraphics({ partyBoardRender: mode })}
+              className={pillClass((graphics.partyBoardRender ?? '3d') === mode)}
+            >
+              {mode === '3d' ? t.partyBoard3d : t.partyBoard2d}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Refresh rate / FPS cap */}
       <div className="space-y-2">
         <div className="flex items-center gap-1.5 text-xs font-medium text-slate-300">

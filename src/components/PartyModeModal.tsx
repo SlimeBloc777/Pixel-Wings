@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Coins,
+  Compass,
   Crown,
   Dices,
   Gamepad2,
+  Layers,
   Play,
   RotateCcw,
   Star,
   Trophy,
+  Tv,
   X,
 } from 'lucide-react';
 import { arcadeAudio } from '../game/audio';
@@ -20,22 +23,30 @@ import {
   PARTY_TOTAL_ROUNDS,
   createBotPlayers,
   simulateBotMinigameScore,
+  type PartyMiniResult,
   type PartyMinigameId,
+  type PartyPacket,
+  type PartyParticipant,
+  type PartyPhase,
+  type PartySyncState,
 } from '../game/multiplayer';
 import { drawBirdSprite } from '../game/sprites';
-import type { BirdSkinId, BotDifficulty } from '../game/types';
+import type {
+  BirdSkinId,
+  BotDifficulty,
+  LanRoomSnapshot,
+  PartyBoardRenderMode,
+} from '../game/types';
+import { PartyBoard2D } from './PartyBoard2D';
+import { PartyBoard3D, type PartyBoardMoveAnim } from './PartyBoard3D';
 import { PixelBirdPreview } from './PixelBirdPreview';
 
-interface PartyParticipant {
-  id: string;
-  alias: string;
-  color: string;
-  skinId: BirdSkinId;
-  isBot: boolean;
-  difficulty: BotDifficulty;
-  pos: number;
-  coins: number;
-  stars: number;
+export interface PartyOnlineConfig {
+  room: LanRoomSnapshot;
+  selfId: string;
+  isHost: boolean;
+  incomingPacket: { packet: PartyPacket; fromPeerId: string; seq: number } | null;
+  onSendPacket: (packet: PartyPacket) => void;
 }
 
 interface PartyModeModalProps {
@@ -44,40 +55,55 @@ interface PartyModeModalProps {
   playerSkin: BirdSkinId;
   botCount: number;
   botDifficulty: BotDifficulty;
+  boardRenderMode: PartyBoardRenderMode;
+  onChangeBoardRenderMode: (mode: PartyBoardRenderMode) => void;
+  online?: PartyOnlineConfig | null;
+  fullscreen?: boolean;
   onAwardCoins: (coins: number) => void;
   onLaunchMinigame?: (variant: PartyMinigameId) => void;
   externalMinigameResult?: { variant: PartyMinigameId; score: number; won?: boolean; seq: number } | null;
   onClose: () => void;
 }
 
-type PartyPhase = 'board' | 'minigame_intro' | 'minigame_play' | 'minigame_results' | 'finished';
+function shuffledPartyMinigames(avoidFirst?: PartyMinigameId | null): PartyMinigameId[] {
+  const pool = [...PARTY_MINIGAMES];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  if (avoidFirst && pool.length > 1 && pool[0] === avoidFirst) {
+    const swapIdx = 1 + Math.floor(Math.random() * (pool.length - 1));
+    [pool[0], pool[swapIdx]] = [pool[swapIdx], pool[0]];
+  }
+  return pool;
+}
 
-// 16 perimeter positions on a 5x5 grid (top row -> right col -> bottom row -> left col)
-const PERIMETER_COORDS: { row: number; col: number }[] = [
-  { row: 0, col: 0 },
-  { row: 0, col: 1 },
-  { row: 0, col: 2 },
-  { row: 0, col: 3 },
-  { row: 0, col: 4 },
-  { row: 1, col: 4 },
-  { row: 2, col: 4 },
-  { row: 3, col: 4 },
-  { row: 4, col: 4 },
-  { row: 4, col: 3 },
-  { row: 4, col: 2 },
-  { row: 4, col: 1 },
-  { row: 4, col: 0 },
-  { row: 3, col: 0 },
-  { row: 2, col: 0 },
-  { row: 1, col: 0 },
-];
+function detectIsTv(): boolean {
+  if (typeof window === 'undefined') return false;
+  return Boolean((window as unknown as { __PIXEL_WING_IS_TV__?: boolean }).__PIXEL_WING_IS_TV__);
+}
 
 function buildParticipants(
   playerAlias: string,
   playerSkin: BirdSkinId,
   botCount: number,
   botDifficulty: BotDifficulty,
+  online?: PartyOnlineConfig | null,
 ): PartyParticipant[] {
+  if (online && online.room.players.length > 0) {
+    return online.room.players.map((p) => ({
+      id: p.id,
+      alias: p.alias,
+      color: p.color,
+      skinId: p.skinId,
+      isBot: Boolean(p.isBot),
+      isHost: Boolean(p.isHost),
+      difficulty: p.botDifficulty ?? botDifficulty,
+      pos: 0,
+      coins: 15,
+      stars: 0,
+    }));
+  }
   const safeBots = Math.max(1, Math.min(7, botCount || 3));
   const human: PartyParticipant = {
     id: 'human',
@@ -85,6 +111,7 @@ function buildParticipants(
     color: '#fbbf24',
     skinId: playerSkin,
     isBot: false,
+    isHost: true,
     difficulty: botDifficulty,
     pos: 0,
     coins: 15,
@@ -113,6 +140,7 @@ function buildParticipants(
       color: b.color,
       skinId: b.skinId,
       isBot: true,
+      isHost: false,
       difficulty: botDifficulty,
       pos: 0,
       coins: 15,
@@ -547,27 +575,74 @@ export function PartyModeModal({
   playerSkin,
   botCount,
   botDifficulty,
+  boardRenderMode,
+  onChangeBoardRenderMode,
+  online = null,
+  fullscreen = false,
   onAwardCoins,
   onLaunchMinigame,
   externalMinigameResult,
   onClose,
 }: PartyModeModalProps) {
+  const isOnline = Boolean(online);
+  const isOnlineHost = Boolean(online?.isHost);
+  const isAuthority = !isOnline || isOnlineHost;
+  const selfId = online ? online.selfId : 'human';
+  const isTv = useMemo(() => detectIsTv(), []);
+
   const [participants, setParticipants] = useState<PartyParticipant[]>(() =>
-    buildParticipants(playerAlias, playerSkin, botCount, botDifficulty),
+    buildParticipants(playerAlias, playerSkin, botCount, botDifficulty, online),
   );
   const [round, setRound] = useState(1);
   const [turnIndex, setTurnIndex] = useState(0);
   const [phase, setPhase] = useState<PartyPhase>('board');
   const [diceValue, setDiceValue] = useState<number | null>(null);
   const [rolling, setRolling] = useState(false);
+  const [moving, setMoving] = useState(false);
   const [lastEvent, setLastEvent] = useState<string>('');
   const [activeMinigame, setActiveMinigame] = useState<PartyMinigameId>('coin_rain');
-  const [miniResults, setMiniResults] = useState<{ id: string; alias: string; score: number; bonus: number; isBot: boolean; color: string }[]>([]);
+  const [miniResults, setMiniResults] = useState<PartyMiniResult[]>([]);
   const [rewardedCoins, setRewardedCoins] = useState(0);
+  const [moveAnim, setMoveAnim] = useState<PartyBoardMoveAnim | null>(null);
+  const [resetCamSeq, setResetCamSeq] = useState(0);
+  const [webglFailed, setWebglFailed] = useState(false);
+  const [outcomeReady, setOutcomeReady] = useState(false);
+  const [waitingScores, setWaitingScores] = useState(false);
+
   const rewardSentRef = useRef(false);
   const lastExtSeqRef = useRef(externalMinigameResult?.seq ?? 0);
+  const lastPacketSeqRef = useRef(0);
+  const syncSeqRef = useRef(0);
+  const moveSeqRef = useRef(0);
+  const shuffleBagRef = useRef<PartyMinigameId[]>(shuffledPartyMinigames());
+  const lastMinigameRef = useRef<PartyMinigameId | null>(null);
+  const collectedScoresRef = useRef<Map<string, { score: number; won?: boolean }>>(new Map());
+  const stateRef = useRef({
+    participants,
+    round,
+    turnIndex,
+    phase,
+    diceValue,
+    lastEvent,
+    activeMinigame,
+    miniResults,
+  });
+  stateRef.current = {
+    participants,
+    round,
+    turnIndex,
+    phase,
+    diceValue,
+    lastEvent,
+    activeMinigame,
+    miniResults,
+  };
+
+  const effectiveRenderMode: PartyBoardRenderMode =
+    webglFailed ? '2d' : boardRenderMode;
 
   const currentTurn = participants[turnIndex] ?? participants[0];
+  const isMyTurn = Boolean(currentTurn && currentTurn.id === selfId && !currentTurn.isBot);
 
   const sortedStandings = useMemo(() => {
     return [...participants].sort(
@@ -575,201 +650,473 @@ export function PartyModeModal({
     );
   }, [participants]);
 
-  const tileLabel = (type: string) => {
-    switch (type) {
-      case 'start':
-        return t.partyTileStart;
-      case 'coins':
-        return t.partyTileCoins;
-      case 'trap':
-        return t.partyTileTrap;
-      case 'boost':
-        return t.partyTileBoost;
-      case 'back':
-        return t.partyTileBack;
-      case 'star':
-        return t.partyTileStar;
-      case 'minigame':
-        return t.partyTileMini;
-      default:
-        return t.partyTileNormal;
-    }
-  };
-
-  const tileStyle = (type: string) => {
-    switch (type) {
-      case 'start':
-        return 'bg-sky-500/25 border-sky-400/60 text-sky-200';
-      case 'coins':
-        return 'bg-amber-400/20 border-amber-300/60 text-amber-200';
-      case 'trap':
-        return 'bg-rose-500/20 border-rose-400/60 text-rose-200';
-      case 'boost':
-        return 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200';
-      case 'back':
-        return 'bg-orange-500/20 border-orange-400/60 text-orange-200';
-      case 'star':
-        return 'bg-yellow-400/25 border-yellow-300/70 text-yellow-100';
-      case 'minigame':
-        return 'bg-purple-500/25 border-purple-400/70 text-purple-200';
-      default:
-        return 'bg-[#121e33] border-[#263854] text-slate-400';
-    }
-  };
-
-  const advanceTurnOrMinigame = useCallback(
-    (triggeredMini: boolean) => {
-      if (triggeredMini) {
-        const mg = PARTY_MINIGAMES[(round - 1 + Math.floor(Math.random() * PARTY_MINIGAMES.length)) % PARTY_MINIGAMES.length];
-        setActiveMinigame(mg);
-        setPhase('minigame_intro');
-        return;
-      }
-      if (turnIndex + 1 >= participants.length) {
-        const mg = PARTY_MINIGAMES[(round - 1) % PARTY_MINIGAMES.length];
-        setActiveMinigame(mg);
-        setPhase('minigame_intro');
-      } else {
-        setTurnIndex((i) => i + 1);
-      }
-    },
-    [turnIndex, participants.length, round],
-  );
-
-  const performRoll = useCallback(
-    (actorIndex: number) => {
-      if (rolling || phase !== 'board') return;
-      setRolling(true);
-      const roll = Math.floor(Math.random() * 6) + 1;
-      arcadeAudio.click();
-      window.setTimeout(() => {
-        setDiceValue(roll);
-        setRolling(false);
-        let triggeredMini = false;
-        let actorName = '';
-        let detail = `+${roll}`;
-
-        setParticipants((prev) => {
-          const copy = prev.map((p) => ({ ...p }));
-          const actor = copy[actorIndex];
-          if (!actor) return prev;
-          actorName = actor.alias;
-          let nextPos = actor.pos + roll;
-          if (nextPos >= PARTY_BOARD_SIZE) {
-            nextPos %= PARTY_BOARD_SIZE;
-            actor.coins += 10;
-            detail = `${roll} (+10c)`;
-          }
-          let tile = PARTY_BOARD_TILES[nextPos];
-          if (tile.type === 'boost') {
-            nextPos = (nextPos + tile.value) % PARTY_BOARD_SIZE;
-            detail = `→ ${nextPos + 1} (+2)`;
-            tile = PARTY_BOARD_TILES[nextPos];
-          } else if (tile.type === 'back') {
-            nextPos = (nextPos - tile.value + PARTY_BOARD_SIZE) % PARTY_BOARD_SIZE;
-            detail = `→ ${nextPos + 1} (-1)`;
-            tile = PARTY_BOARD_TILES[nextPos];
-          }
-          actor.pos = nextPos;
-          if (tile.type === 'coins') {
-            actor.coins += tile.value;
-            detail = `+${tile.value}c`;
-            if (!actor.isBot) arcadeAudio.coin(1);
-          } else if (tile.type === 'trap') {
-            actor.coins = Math.max(0, actor.coins - tile.value);
-            detail = `-${tile.value}c`;
-            if (!actor.isBot) arcadeAudio.hit();
-          } else if (tile.type === 'star') {
-            actor.stars += tile.value;
-            detail = `+${tile.value} ★`;
-            if (!actor.isBot) arcadeAudio.newRecord();
-          } else if (tile.type === 'minigame') {
-            detail = 'MG!';
-            triggeredMini = !actor.isBot;
-          }
-          return copy;
-        });
-
-        window.setTimeout(() => {
-          setLastEvent(t.partyEventMsg(actorName, detail));
-          advanceTurnOrMinigame(triggeredMini);
-        }, 40);
-      }, 360);
-    },
-    [rolling, phase, advanceTurnOrMinigame, t],
-  );
-
-  // Auto-roll bot turns cleanly
+  // Brief anti-accidental-tap guard when entering the win/loss outcome screen
   useEffect(() => {
-    if (phase !== 'board' || rolling || !currentTurn?.isBot) return;
-    const timer = window.setTimeout(() => {
-      performRoll(turnIndex);
-    }, 520);
+    if (phase !== 'minigame_outcome') {
+      setOutcomeReady(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setOutcomeReady(true), 450);
     return () => window.clearTimeout(timer);
-  }, [phase, rolling, currentTurn, turnIndex, performRoll]);
+  }, [phase]);
 
-  const handleMinigameFinish = useCallback(
-    (humanScore: number) => {
-      const results = participants
-        .map((p) => ({
-          id: p.id,
-          alias: p.alias,
-          isBot: p.isBot,
-          color: p.color,
-          score: p.isBot ? simulateBotMinigameScore(activeMinigame, p.difficulty) : humanScore,
-          bonus: 0,
-        }))
+  const broadcastState = useCallback(
+    (next: Omit<PartySyncState, 'seq'>) => {
+      if (!online || !online.isHost) return;
+      syncSeqRef.current += 1;
+      online.onSendPacket({
+        kind: 'state',
+        state: { ...next, seq: syncSeqRef.current },
+      });
+    },
+    [online],
+  );
+
+  // If online host sees new players join before round 1 starts, sync participant list cleanly
+  useEffect(() => {
+    if (!isOnlineHost || !online) return;
+    if (round !== 1 || phase !== 'board' || diceValue !== null || moving || rolling) return;
+    const roomIds = online.room.players.map((p) => p.id).join(',');
+    const curHumans = participants.filter((p) => !p.isBot).map((p) => p.id).join(',');
+    if (roomIds !== curHumans && online.room.players.length > 0) {
+      const bots = participants.filter((p) => p.isBot);
+      const humans = online.room.players.map((p) => ({
+        id: p.id,
+        alias: p.alias,
+        color: p.color,
+        skinId: p.skinId,
+        isBot: false,
+        isHost: Boolean(p.isHost),
+        difficulty: botDifficulty,
+        pos: 0,
+        coins: 15,
+        stars: 0,
+      }));
+      const merged = [...humans, ...bots].slice(0, 8);
+      setParticipants(merged);
+      broadcastState({
+        participants: merged,
+        round,
+        turnIndex: 0,
+        phase: 'board',
+        diceValue: null,
+        lastEvent,
+        activeMinigame,
+        miniResults,
+        lastMove: null,
+      });
+    }
+  }, [online, isOnlineHost, round, phase, diceValue, moving, rolling, participants, botDifficulty, lastEvent, activeMinigame, miniResults, broadcastState]);
+
+  const applyResolvedMinigame = useCallback(
+    (scoreMap: Map<string, { score: number; won?: boolean }>) => {
+      const st = stateRef.current;
+      const results: PartyMiniResult[] = st.participants
+        .map((p) => {
+          const entry = scoreMap.get(p.id);
+          const rawScore = p.isBot
+            ? simulateBotMinigameScore(st.activeMinigame, p.difficulty)
+            : entry
+              ? entry.won
+                ? Math.max(entry.score, 12)
+                : entry.score
+              : 0;
+          return {
+            id: p.id,
+            alias: p.alias,
+            isBot: p.isBot,
+            color: p.color,
+            skinId: p.skinId,
+            score: rawScore,
+            bonus: 0,
+          };
+        })
         .sort((a, b) => b.score - a.score);
 
       results.forEach((r, idx) => {
         r.bonus = idx === 0 ? 18 : idx === 1 ? 10 : idx === 2 ? 6 : 3;
       });
 
+      const nextParticipants = st.participants.map((p) => {
+        const rankIdx = results.findIndex((r) => r.id === p.id);
+        const hit = results[rankIdx];
+        if (!hit) return p;
+        return {
+          ...p,
+          coins: p.coins + hit.bonus,
+          stars: rankIdx === 0 ? p.stars + 1 : p.stars,
+        };
+      });
+
       setMiniResults(results);
-      setParticipants((prev) =>
-        prev.map((p) => {
-          const hit = results.find((r) => r.id === p.id);
-          if (!hit) return p;
-          const rankIdx = results.findIndex((r) => r.id === p.id);
-          return {
-            ...p,
-            coins: p.coins + hit.bonus,
-            stars: rankIdx === 0 ? p.stars + 1 : p.stars,
-          };
-        }),
-      );
-      setPhase('minigame_results');
+      setParticipants(nextParticipants);
+      setWaitingScores(false);
+      setPhase('minigame_outcome');
+      broadcastState({
+        participants: nextParticipants,
+        round: st.round,
+        turnIndex: st.turnIndex,
+        phase: 'minigame_outcome',
+        diceValue: st.diceValue,
+        lastEvent: st.lastEvent,
+        activeMinigame: st.activeMinigame,
+        miniResults: results,
+        lastMove: null,
+      });
     },
-    [participants, activeMinigame],
+    [broadcastState],
+  );
+
+  const executeRollAsAuthority = useCallback(
+    (actorIndex: number) => {
+      const st = stateRef.current;
+      if (rolling || moving || st.phase !== 'board') return;
+      const actor = st.participants[actorIndex];
+      if (!actor) return;
+
+      setRolling(true);
+      const roll = Math.floor(Math.random() * 6) + 1;
+      arcadeAudio.click();
+
+      window.setTimeout(() => {
+        setRolling(false);
+        setDiceValue(roll);
+        setMoving(true);
+
+        const copy = st.participants.map((p) => ({ ...p }));
+        const target = copy[actorIndex];
+        const fromPos = target.pos;
+        const steps: number[] = [];
+        for (let s = 1; s <= roll; s++) {
+          steps.push((fromPos + s) % PARTY_BOARD_SIZE);
+        }
+
+        let nextPos = fromPos + roll;
+        let detail = `+${roll}`;
+        let triggeredMini = false;
+
+        if (nextPos >= PARTY_BOARD_SIZE) {
+          nextPos %= PARTY_BOARD_SIZE;
+          target.coins += 10;
+          detail = `${roll} (+10c)`;
+        }
+        let tile = PARTY_BOARD_TILES[nextPos];
+        if (tile.type === 'boost') {
+          for (let b = 1; b <= tile.value; b++) {
+            steps.push((nextPos + b) % PARTY_BOARD_SIZE);
+          }
+          nextPos = (nextPos + tile.value) % PARTY_BOARD_SIZE;
+          detail = `→ ${nextPos + 1} (+2)`;
+          tile = PARTY_BOARD_TILES[nextPos];
+        } else if (tile.type === 'back') {
+          nextPos = (nextPos - tile.value + PARTY_BOARD_SIZE) % PARTY_BOARD_SIZE;
+          steps.push(nextPos);
+          detail = `→ ${nextPos + 1} (-1)`;
+          tile = PARTY_BOARD_TILES[nextPos];
+        }
+        target.pos = nextPos;
+        if (tile.type === 'coins') {
+          target.coins += tile.value;
+          detail = `+${tile.value}c`;
+          if (!target.isBot) arcadeAudio.coin(1);
+        } else if (tile.type === 'trap') {
+          target.coins = Math.max(0, target.coins - tile.value);
+          detail = `-${tile.value}c`;
+          if (!target.isBot) arcadeAudio.hit();
+        } else if (tile.type === 'star') {
+          target.stars += tile.value;
+          detail = `+${tile.value} ★`;
+          if (!target.isBot) arcadeAudio.newRecord();
+        } else if (tile.type === 'minigame') {
+          detail = 'MG!';
+          triggeredMini = !target.isBot;
+        }
+
+        const eventMsg = t.partyEventMsg(target.alias, detail);
+        moveSeqRef.current += 1;
+        const movePayload = {
+          actorId: target.id,
+          from: fromPos,
+          to: nextPos,
+          steps,
+          roll,
+          seq: moveSeqRef.current,
+        };
+
+        setParticipants(copy);
+        setLastEvent(eventMsg);
+        setMoveAnim({ actorId: target.id, steps, seq: movePayload.seq });
+        broadcastState({
+          participants: copy,
+          round: st.round,
+          turnIndex: st.turnIndex,
+          phase: 'board',
+          diceValue: roll,
+          lastEvent: eventMsg,
+          activeMinigame: st.activeMinigame,
+          miniResults: st.miniResults,
+          lastMove: movePayload,
+        });
+
+        // Wait for step-by-step hop animation to finish before advancing turn
+        const hopMs = Math.max(420, Math.min(1800, steps.length * 230 + 180));
+        window.setTimeout(() => {
+          setMoving(false);
+          const launchMini = triggeredMini || actorIndex + 1 >= copy.length;
+          if (launchMini) {
+            if (shuffleBagRef.current.length === 0) {
+              shuffleBagRef.current = shuffledPartyMinigames(lastMinigameRef.current);
+            }
+            const mg = shuffleBagRef.current.shift() ?? PARTY_MINIGAMES[0];
+            lastMinigameRef.current = mg;
+            collectedScoresRef.current.clear();
+            setActiveMinigame(mg);
+            setPhase('minigame_intro');
+            broadcastState({
+              participants: copy,
+              round: st.round,
+              turnIndex: actorIndex,
+              phase: 'minigame_intro',
+              diceValue: roll,
+              lastEvent: eventMsg,
+              activeMinigame: mg,
+              miniResults: st.miniResults,
+              lastMove: null,
+            });
+          } else {
+            const nextTurn = actorIndex + 1;
+            setTurnIndex(nextTurn);
+            broadcastState({
+              participants: copy,
+              round: st.round,
+              turnIndex: nextTurn,
+              phase: 'board',
+              diceValue: roll,
+              lastEvent: eventMsg,
+              activeMinigame: st.activeMinigame,
+              miniResults: st.miniResults,
+              lastMove: null,
+            });
+          }
+        }, hopMs);
+      }, 420);
+    },
+    [rolling, moving, t, broadcastState],
+  );
+
+  const handleRollClick = useCallback(() => {
+    if (!isMyTurn || rolling || moving || phase !== 'board') return;
+    if (isAuthority) {
+      executeRollAsAuthority(turnIndex);
+    } else if (online) {
+      arcadeAudio.click();
+      setRolling(true);
+      online.onSendPacket({ kind: 'roll_req', actorId: selfId });
+      window.setTimeout(() => setRolling(false), 1800);
+    }
+  }, [isMyTurn, rolling, moving, phase, isAuthority, executeRollAsAuthority, turnIndex, online, selfId]);
+
+  const handleAddFillBots = useCallback(() => {
+    if (!isOnlineHost) return;
+    const cur = stateRef.current.participants;
+    const need = Math.max(0, Math.min(4 - cur.length, 7));
+    if (need <= 0) return;
+    arcadeAudio.click();
+    const botPlayers = createBotPlayers(
+      need,
+      botDifficulty,
+      'party',
+      cur.map((p) => ({
+        id: p.id,
+        alias: p.alias,
+        skinId: p.skinId,
+        color: p.color,
+        isHost: Boolean(p.isHost),
+        y: 200,
+        vy: 0,
+        angle: 0,
+        score: 0,
+        alive: true,
+        activePowerUp: null,
+      })),
+    );
+    const merged: PartyParticipant[] = [
+      ...cur,
+      ...botPlayers.map((b) => ({
+        id: b.id,
+        alias: b.alias,
+        color: b.color,
+        skinId: b.skinId,
+        isBot: true,
+        isHost: false,
+        difficulty: botDifficulty,
+        pos: 0,
+        coins: 15,
+        stars: 0,
+      })),
+    ];
+    setParticipants(merged);
+    broadcastState({
+      participants: merged,
+      round,
+      turnIndex,
+      phase,
+      diceValue,
+      lastEvent,
+      activeMinigame,
+      miniResults,
+      lastMove: null,
+    });
+  }, [isOnlineHost, botDifficulty, round, turnIndex, phase, diceValue, lastEvent, activeMinigame, miniResults, broadcastState]);
+
+  // Handle incoming Online P2P packets
+  useEffect(() => {
+    const incoming = online?.incomingPacket;
+    if (!incoming || incoming.seq <= lastPacketSeqRef.current) return;
+    lastPacketSeqRef.current = incoming.seq;
+    const { packet } = incoming;
+
+    if (packet.kind === 'state' && !isOnlineHost) {
+      const s = packet.state;
+      setParticipants(s.participants);
+      setRound(s.round);
+      setTurnIndex(s.turnIndex);
+      setDiceValue(s.diceValue);
+      setLastEvent(s.lastEvent);
+      setActiveMinigame(s.activeMinigame);
+      setMiniResults(s.miniResults);
+      setRolling(false);
+      if (s.lastMove) {
+        setMoving(true);
+        setMoveAnim({ actorId: s.lastMove.actorId, steps: s.lastMove.steps, seq: s.lastMove.seq });
+        const hopMs = Math.max(420, Math.min(1800, s.lastMove.steps.length * 230 + 180));
+        window.setTimeout(() => setMoving(false), hopMs);
+      }
+      if (s.phase === 'minigame_outcome' || s.phase === 'minigame_results') {
+        setWaitingScores(false);
+      }
+      setPhase(s.phase);
+      return;
+    }
+
+    if (isOnlineHost && packet.kind === 'roll_req') {
+      const st = stateRef.current;
+      const curActor = st.participants[st.turnIndex];
+      if (curActor && curActor.id === packet.actorId && st.phase === 'board') {
+        executeRollAsAuthority(st.turnIndex);
+      }
+      return;
+    }
+
+    if (isOnlineHost && packet.kind === 'mg_score') {
+      collectedScoresRef.current.set(packet.playerId, { score: packet.score, won: packet.won });
+      const humans = stateRef.current.participants.filter((p) => !p.isBot);
+      if (collectedScoresRef.current.size >= humans.length) {
+        applyResolvedMinigame(collectedScoresRef.current);
+      }
+      return;
+    }
+  }, [online?.incomingPacket, isOnlineHost, executeRollAsAuthority, applyResolvedMinigame]);
+
+  // Auto-roll bot turns cleanly (authority only)
+  useEffect(() => {
+    if (!isAuthority || phase !== 'board' || rolling || moving || !currentTurn?.isBot) return;
+    const timer = window.setTimeout(() => {
+      executeRollAsAuthority(turnIndex);
+    }, 560);
+    return () => window.clearTimeout(timer);
+  }, [isAuthority, phase, rolling, moving, currentTurn, turnIndex, executeRollAsAuthority]);
+
+  const handleMinigameFinish = useCallback(
+    (humanScore: number, won?: boolean) => {
+      if (isAuthority) {
+        collectedScoresRef.current.set(selfId, { score: humanScore, won });
+        const humans = stateRef.current.participants.filter((p) => !p.isBot);
+        if (humans.length <= 1 || collectedScoresRef.current.size >= humans.length) {
+          applyResolvedMinigame(collectedScoresRef.current);
+        } else {
+          setWaitingScores(true);
+        }
+      } else if (online) {
+        setWaitingScores(true);
+        online.onSendPacket({
+          kind: 'mg_score',
+          playerId: selfId,
+          score: humanScore,
+          won,
+        });
+      }
+    },
+    [isAuthority, selfId, applyResolvedMinigame, online],
   );
 
   useEffect(() => {
     if (!externalMinigameResult || externalMinigameResult.seq <= lastExtSeqRef.current) return;
     lastExtSeqRef.current = externalMinigameResult.seq;
-    const boosted = externalMinigameResult.won
-      ? Math.max(externalMinigameResult.score, 12)
-      : externalMinigameResult.score;
-    handleMinigameFinish(boosted);
+    handleMinigameFinish(externalMinigameResult.score, externalMinigameResult.won);
   }, [externalMinigameResult, handleMinigameFinish]);
+
+  // Safety timeout so host doesn't stay stuck forever if a remote peer disconnects during a minigame
+  useEffect(() => {
+    if (!waitingScores || !isOnlineHost) return;
+    const timer = window.setTimeout(() => {
+      applyResolvedMinigame(collectedScoresRef.current);
+    }, 28000);
+    return () => window.clearTimeout(timer);
+  }, [waitingScores, isOnlineHost, applyResolvedMinigame]);
+
+  const handleContinueFromOutcome = () => {
+    if (!outcomeReady) return;
+    arcadeAudio.click();
+    setPhase('minigame_results');
+  };
 
   const handleNextAfterMinigame = () => {
     arcadeAudio.click();
     if (round >= PARTY_TOTAL_ROUNDS) {
       if (!rewardSentRef.current) {
         rewardSentRef.current = true;
-        const humanRank = sortedStandings.findIndex((p) => !p.isBot);
-        const human = participants.find((p) => !p.isBot);
+        const myRank = sortedStandings.findIndex((p) => p.id === selfId);
+        const me = participants.find((p) => p.id === selfId);
         const prize =
-          (humanRank === 0 ? 35 : humanRank === 1 ? 22 : humanRank === 2 ? 14 : 8) +
-          Math.floor((human?.coins ?? 0) * 0.25);
+          (myRank === 0 ? 35 : myRank === 1 ? 22 : myRank === 2 ? 14 : 8) +
+          Math.floor((me?.coins ?? 0) * 0.25);
         setRewardedCoins(prize);
         onAwardCoins(prize);
       }
       setPhase('finished');
-    } else {
-      setRound((r) => r + 1);
+      if (isOnlineHost) {
+        broadcastState({
+          participants,
+          round,
+          turnIndex,
+          phase: 'finished',
+          diceValue,
+          lastEvent,
+          activeMinigame,
+          miniResults,
+          lastMove: null,
+        });
+      }
+    } else if (isAuthority) {
+      const nextRound = round + 1;
+      setRound(nextRound);
       setTurnIndex(0);
       setDiceValue(null);
+      setPhase('board');
+      broadcastState({
+        participants,
+        round: nextRound,
+        turnIndex: 0,
+        phase: 'board',
+        diceValue: null,
+        lastEvent,
+        activeMinigame,
+        miniResults: [],
+        lastMove: null,
+      });
+    } else {
+      // Guest waits smoothly for host state update if still on results
       setPhase('board');
     }
   };
@@ -777,14 +1124,36 @@ export function PartyModeModal({
   const restartParty = () => {
     arcadeAudio.click();
     rewardSentRef.current = false;
+    collectedScoresRef.current.clear();
+    shuffleBagRef.current = shuffledPartyMinigames(lastMinigameRef.current);
     setRewardedCoins(0);
-    setParticipants(buildParticipants(playerAlias, playerSkin, botCount, botDifficulty));
+    setWaitingScores(false);
+    const fresh = buildParticipants(playerAlias, playerSkin, botCount, botDifficulty, online);
+    setParticipants(fresh);
     setRound(1);
     setTurnIndex(0);
     setDiceValue(null);
     setLastEvent('');
+    setMoveAnim(null);
     setPhase('board');
+    if (isOnlineHost) {
+      broadcastState({
+        participants: fresh,
+        round: 1,
+        turnIndex: 0,
+        phase: 'board',
+        diceValue: null,
+        lastEvent: '',
+        activeMinigame,
+        miniResults: [],
+        lastMove: null,
+      });
+    }
   };
+
+  const myMiniIdx = miniResults.findIndex((r) => r.id === selfId);
+  const myMini = myMiniIdx >= 0 ? miniResults[myMiniIdx] : null;
+  const didWinMini = myMiniIdx === 0;
 
   const miniMeta = {
     coin_rain: { title: t.partyMinigameCoinRain, desc: t.partyMinigameCoinRainDesc },
@@ -795,111 +1164,177 @@ export function PartyModeModal({
   }[activeMinigame];
 
   return (
-    <div className="space-y-3 overflow-y-auto pr-0.5 max-h-[82dvh]">
-      <div className="flex items-center justify-between pb-2.5 border-b border-[#263854]">
+    <div
+      className={
+        fullscreen
+          ? 'h-full w-full flex flex-col gap-2 overflow-hidden'
+          : 'space-y-2.5 flex flex-col max-h-[86dvh] overflow-y-auto pr-0.5'
+      }
+    >
+      {/* Compact Header with 3D / 2D Toggle & TV Lite indicator */}
+      <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#263854] shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <Gamepad2 className="w-4 h-4 text-purple-300 shrink-0" />
           <h2 className="text-sm font-semibold text-slate-100 truncate">{t.partyTitle}</h2>
           <span className="text-[10px] font-mono-tabular px-1.5 py-0.5 rounded bg-purple-500/20 border border-purple-400/40 text-purple-200 shrink-0">
             {t.partyRound(round, PARTY_TOTAL_ROUNDS)}
           </span>
+          {isTv && effectiveRenderMode === '3d' && (
+            <span className="hidden sm:inline-flex items-center gap-1 text-[9px] font-semibold px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-sky-200 shrink-0">
+              <Tv className="w-2.5 h-2.5" />
+              {t.partyBoardTvLite}
+            </span>
+          )}
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={t.closeAria}
-          className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-[#1a2a42] transition-colors shrink-0"
-        >
-          <X className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              arcadeAudio.click();
+              const next: PartyBoardRenderMode = effectiveRenderMode === '3d' ? '2d' : '3d';
+              setWebglFailed(false);
+              onChangeBoardRenderMode(next);
+            }}
+            className="h-7 px-2 rounded-lg bg-[#17253b] hover:bg-[#203350] border border-[#2f4566] text-[10px] font-semibold text-sky-200 inline-flex items-center gap-1 whitespace-nowrap"
+            title={t.partyBoardLabel}
+          >
+            <Layers className="w-3 h-3" />
+            {effectiveRenderMode === '3d' ? '3D' : '2D'}
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t.closeAria}
+            className="w-7 h-7 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-[#1a2a42] transition-colors shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       {phase === 'board' && (
-        <div className="space-y-3">
-          {/* 16-tile perimeter 5x5 board */}
-          <div className="grid grid-cols-5 gap-1.5 bg-[#0b1220] p-2 rounded-xl border border-[#263854]">
-            {Array.from({ length: 25 }).map((_, gridIdx) => {
-              const row = Math.floor(gridIdx / 5);
-              const col = gridIdx % 5;
-              const tileIdx = PERIMETER_COORDS.findIndex((c) => c.row === row && c.col === col);
-              if (tileIdx === -1) {
-                if (row === 2 && col === 2) {
-                  return (
-                    <div
-                      key={gridIdx}
-                      className="col-span-3 row-span-3 hidden"
-                    />
-                  );
-                }
-                if (row === 1 && col === 1) {
-                  return (
-                    <div
-                      key={gridIdx}
-                      className="col-span-3 row-span-3 flex flex-col items-center justify-center gap-1.5 rounded-lg bg-[#101c30] border border-[#223452] p-2 text-center"
-                    >
-                      <div className="text-[10px] font-medium text-sky-200 truncate max-w-full">
-                        {t.partyTurnLabel(currentTurn?.alias ?? '')}
-                      </div>
-                      <div className="font-arcade text-xl text-amber-300 tabular-nums leading-none">
-                        {rolling ? '…' : diceValue ?? '–'}
-                      </div>
-                      {!currentTurn?.isBot ? (
-                        <button
-                          type="button"
-                          disabled={rolling}
-                          onClick={() => performRoll(turnIndex)}
-                          className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold text-[11px] inline-flex items-center gap-1 disabled:opacity-60"
-                        >
-                          <Dices className="w-3.5 h-3.5" />
-                          {rolling ? t.partyRolling : t.partyRollDice}
-                        </button>
-                      ) : (
-                        <span className="text-[10px] text-slate-400">{t.mpBotTag}…</span>
-                      )}
-                      {lastEvent && (
-                        <div className="text-[10px] text-emerald-300 truncate max-w-full">
-                          {lastEvent}
-                        </div>
-                      )}
-                    </div>
-                  );
-                }
-                return null;
-              }
-              const tile = PARTY_BOARD_TILES[tileIdx];
-              const occupants = participants.filter((p) => p.pos === tileIdx);
-              return (
-                <div
-                  key={gridIdx}
-                  className={`relative aspect-square rounded-lg border flex flex-col items-center justify-center p-0.5 ${tileStyle(tile.type)}`}
-                >
-                  <span className="text-[9px] font-mono-tabular font-bold leading-none">
-                    {tileLabel(tile.type)}
-                  </span>
-                  <span className="text-[7px] opacity-60 leading-none mt-0.5">{tileIdx + 1}</span>
-                  {occupants.length > 0 && (
-                    <div className="absolute -top-1 -right-1 flex flex-wrap gap-0.5 max-w-[30px] justify-end">
-                      {occupants.map((o) => (
-                        <span
-                          key={o.id}
-                          title={o.alias}
-                          className="w-2.5 h-2.5 rounded-full border border-slate-950 shadow-sm"
-                          style={{ backgroundColor: o.color }}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+        <div className={fullscreen ? 'flex-1 min-h-0 flex flex-col gap-2 overflow-hidden' : 'space-y-2.5'}>
+          {effectiveRenderMode === '3d' ? (
+            <div className={fullscreen ? 'relative flex-1 min-h-[180px] w-full' : 'relative h-[265px] sm:h-[315px] w-full'}>
+              <PartyBoard3D
+                participants={participants}
+                activeActorId={currentTurn?.id ?? null}
+                diceValue={diceValue}
+                rolling={rolling}
+                tvLite={isTv}
+                moveAnim={moveAnim}
+                resetCamSeq={resetCamSeq}
+                onWebglUnavailable={() => setWebglFailed(true)}
+              />
+              {/* Floating camera recenter button */}
+              <button
+                type="button"
+                onClick={() => setResetCamSeq((n) => n + 1)}
+                className="absolute top-2 right-2 px-2 py-1 rounded-lg bg-[#0b1220]/90 hover:bg-[#17253b] border border-[#2f4566] text-[10px] font-medium text-slate-200 inline-flex items-center gap-1"
+              >
+                <Compass className="w-3 h-3 text-sky-300" />
+                {t.partyCenterCam}
+              </button>
+              <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-[#0b1220]/85 text-[9px] text-slate-300 pointer-events-none">
+                {t.partyDiceHint}
+              </span>
+            </div>
+          ) : (
+            <div className={fullscreen ? 'flex-1 min-h-0 w-full flex items-center justify-center' : ''}>
+              <PartyBoard2D
+                t={t}
+                participants={participants}
+                activeActorId={currentTurn?.id ?? null}
+                diceValue={diceValue}
+                rolling={rolling}
+                moving={moving}
+                canRoll={isMyTurn}
+                lastEvent={lastEvent}
+                fullscreen={fullscreen}
+                onRoll={handleRollClick}
+              />
+            </div>
+          )}
 
-          {/* Standings */}
-          <div className="grid grid-cols-2 gap-1.5">
+          {/* Unified Compact Bottom Turn & Dice Dock */}
+          {effectiveRenderMode === '3d' && (
+            <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 bg-[#0b1220] border border-[#263854] rounded-xl px-3 py-2">
+              <div className="flex items-center gap-2 min-w-0">
+                {currentTurn && (
+                  <span
+                    className="w-7 h-6 rounded-md border flex items-center justify-center shrink-0"
+                    style={{ borderColor: currentTurn.color, backgroundColor: `${currentTurn.color}26` }}
+                  >
+                    <PixelBirdPreview skinId={currentTurn.skinId} scale={1} className="w-5 h-4" />
+                  </span>
+                )}
+                <div className="min-w-0">
+                  <div className="text-[11px] font-semibold text-sky-100 truncate">
+                    {t.partyTurnLabel(currentTurn?.alias ?? '')}
+                  </div>
+                  <div className="text-[10px] text-emerald-300 truncate">
+                    {moving ? t.partyMoving : lastEvent || (isOnlineHost && participants.length < 4 ? t.partyOnlineHostNote : ' ')}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                {isOnlineHost && round === 1 && participants.length < 4 && fullscreen && (
+                  <button
+                    type="button"
+                    onClick={handleAddFillBots}
+                    className="px-2.5 py-2 rounded-lg bg-[#17253b] hover:bg-[#203350] border border-[#2f4566] text-[10px] font-medium text-sky-200 whitespace-nowrap"
+                  >
+                    {t.partyFillBotsBtn} ({participants.length}/4)
+                  </button>
+                )}
+                <span className="w-9 h-9 rounded-lg border-2 border-amber-400 bg-amber-100 text-slate-950 font-arcade text-base flex items-center justify-center tabular-nums">
+                  {rolling ? '?' : diceValue ?? '–'}
+                </span>
+                {isMyTurn ? (
+                  <button
+                    type="button"
+                    disabled={rolling || moving}
+                    onClick={handleRollClick}
+                    className="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold text-xs inline-flex items-center gap-1.5 disabled:opacity-50 whitespace-nowrap"
+                  >
+                    <Dices className="w-3.5 h-3.5" />
+                    {rolling ? t.partyRolling : t.partyRollDice}
+                  </button>
+                ) : (
+                  <span className="text-[10px] text-slate-400 whitespace-nowrap">
+                    {currentTurn?.isBot ? `${t.mpBotTag}…` : '…'}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Optional online host bot-fill button when fewer than 4 players */}
+          {isOnlineHost && round === 1 && participants.length < 4 && !(fullscreen && effectiveRenderMode === '3d') && (
+            <button
+              type="button"
+              onClick={handleAddFillBots}
+              className="shrink-0 w-full py-1.5 rounded-lg bg-[#17253b] hover:bg-[#203350] border border-[#2f4566] text-[11px] font-medium text-sky-200"
+            >
+              {t.partyFillBotsBtn} ({participants.length}/4)
+            </button>
+          )}
+
+          {/* Compact Standings Strip */}
+          <div
+            className={
+              fullscreen
+                ? 'shrink-0 flex flex-wrap gap-1.5 justify-center'
+                : 'grid grid-cols-2 gap-1.5'
+            }
+          >
             {sortedStandings.slice(0, 8).map((p, idx) => (
               <div
                 key={p.id}
                 className={`flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] ${
+                  fullscreen ? 'min-w-[125px] max-w-[180px]' : ''
+                } ${
                   p.id === currentTurn?.id
                     ? 'bg-sky-500/15 border-sky-400/50'
                     : 'bg-[#0b1220]/70 border-[#263854]'
@@ -910,7 +1345,7 @@ export function PartyModeModal({
                   className="w-2.5 h-2.5 rounded-full shrink-0"
                   style={{ backgroundColor: p.color }}
                 />
-                <span className={`truncate flex-1 ${p.isBot ? 'text-slate-200' : 'text-amber-200 font-semibold'}`}>
+                <span className={`truncate flex-1 ${p.id === selfId ? 'text-amber-200 font-semibold' : 'text-slate-200'}`}>
                   {p.alias}
                 </span>
                 <span className="inline-flex items-center gap-0.5 text-yellow-300 font-mono-tabular text-[10px]">
@@ -927,116 +1362,174 @@ export function PartyModeModal({
         </div>
       )}
 
-      {phase === 'minigame_intro' && (
-        <div className="bg-[#0b1220] border border-purple-400/40 rounded-xl p-5 text-center space-y-3">
-          <div className="font-arcade text-sm text-purple-200">{miniMeta.title}</div>
-          <p className="text-xs text-slate-300">{miniMeta.desc}</p>
-          <button
-            type="button"
-            onClick={() => {
-              arcadeAudio.click();
-              if (onLaunchMinigame) {
-                setPhase('minigame_play');
-                onLaunchMinigame(activeMinigame);
-              } else {
-                setPhase('minigame_play');
-              }
-            }}
-            className="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-arcade text-xs tracking-wider inline-flex items-center justify-center gap-2 arcade-btn-shadow"
-          >
-            <Play className="w-4 h-4 fill-current" />
-            {t.partyStartMinigame}
-          </button>
-        </div>
-      )}
-
-      {phase === 'minigame_play' && !onLaunchMinigame && (
-        <div className="space-y-2">
-          <div className="text-xs font-semibold text-purple-200 text-center">{miniMeta.title}</div>
-          <ClassicFlightMinigame
-            variant={activeMinigame}
-            playerSkin={playerSkin}
-            t={t}
-            onDone={handleMinigameFinish}
-          />
-        </div>
-      )}
-
-      {phase === 'minigame_results' && (
-        <div className="space-y-3">
-          <div className="text-center text-xs font-semibold text-amber-300">{miniMeta.title}</div>
-          <div className="divide-y divide-[#1d2d45] bg-[#0b1220] border border-[#263854] rounded-xl px-3">
-            {miniResults.map((r, idx) => (
-              <div key={r.id} className="py-2 flex items-center gap-2 text-xs">
-                <span className="font-mono-tabular text-slate-400 w-4">#{idx + 1}</span>
-                <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: r.color }} />
-                <span className={`flex-1 truncate ${r.isBot ? 'text-slate-200' : 'text-amber-200 font-bold'}`}>
-                  {r.alias}
-                </span>
-                <span className="font-mono-tabular text-slate-300">{r.score} pts</span>
-                <span className="font-mono-tabular text-emerald-300 font-semibold">
-                  +{r.bonus}c{idx === 0 ? ' ★' : ''}
-                </span>
-              </div>
-            ))}
-          </div>
-          <button
-            type="button"
-            onClick={handleNextAfterMinigame}
-            className="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-arcade text-xs tracking-wider arcade-btn-shadow"
-          >
-            {round >= PARTY_TOTAL_ROUNDS ? t.partyFinishTitle : t.partyNextRound}
-          </button>
-        </div>
-      )}
-
-      {phase === 'finished' && (
-        <div className="space-y-3">
-          <div className="bg-[#0b1220] border border-amber-400/40 rounded-xl p-4 text-center space-y-1.5">
-            <Trophy className="w-7 h-7 text-amber-300 mx-auto" />
-            <div className="font-arcade text-sm text-amber-200">{t.partyFinishTitle}</div>
-            {sortedStandings[0] && (
-              <div className="text-xs text-slate-200">
-                {t.mpWinnerLabel}: <strong className="text-amber-300">{sortedStandings[0].alias}</strong>
+      {phase !== 'board' && (
+        <div className={fullscreen ? 'flex-1 min-h-0 flex items-center justify-center overflow-y-auto' : 'contents'}>
+          <div className={fullscreen ? 'w-full max-w-md space-y-3' : 'contents'}>
+            {phase === 'minigame_intro' && (
+              <div className="bg-[#0b1220] border border-purple-400/40 rounded-xl p-5 text-center space-y-3">
+                <div className="font-arcade text-sm text-purple-200">{miniMeta.title}</div>
+                <p className="text-xs text-slate-300">{miniMeta.desc}</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    arcadeAudio.click();
+                    if (onLaunchMinigame) {
+                      setPhase('minigame_play');
+                      onLaunchMinigame(activeMinigame);
+                    } else {
+                      setPhase('minigame_play');
+                    }
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-arcade text-xs tracking-wider inline-flex items-center justify-center gap-2 arcade-btn-shadow"
+                >
+                  <Play className="w-4 h-4 fill-current" />
+                  {t.partyStartMinigame}
+                </button>
               </div>
             )}
-            <div className="text-xs font-semibold text-emerald-300">
-              {t.partyRewardCoins(rewardedCoins)}
-            </div>
-          </div>
 
-          <div className="divide-y divide-[#1d2d45] bg-[#0b1220] border border-[#263854] rounded-xl px-3">
-            {sortedStandings.map((p, idx) => (
-              <div key={p.id} className="py-2 flex items-center gap-2 text-xs">
-                <span className="font-mono-tabular text-slate-400 w-4">
-                  {idx === 0 ? <Crown className="w-3.5 h-3.5 text-amber-400" /> : `#${idx + 1}`}
-                </span>
-                <PixelBirdPreview skinId={p.skinId} scale={1} className="w-6 h-4 shrink-0" />
-                <span className={`flex-1 truncate ${p.isBot ? 'text-slate-200' : 'text-amber-200 font-bold'}`}>
-                  {p.alias}
-                </span>
-                <span className="font-mono-tabular text-yellow-300">{p.stars}★</span>
-                <span className="font-mono-tabular text-amber-300">{p.coins}c</span>
+            {waitingScores && phase !== 'minigame_outcome' && phase !== 'minigame_results' && (
+              <div className="bg-[#0b1220] border border-sky-400/40 rounded-xl p-6 text-center space-y-2">
+                <Dices className="w-7 h-7 text-sky-300 mx-auto" />
+                <div className="text-xs font-semibold text-sky-100">{t.partyWaitingResults}</div>
               </div>
-            ))}
-          </div>
+            )}
 
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={restartParty}
-              className="py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold text-xs inline-flex items-center justify-center gap-1.5"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              {t.partyPlayAgain}
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="py-2.5 rounded-xl bg-[#17253b] hover:bg-[#203350] border border-[#2f4566] text-slate-100 font-semibold text-xs"
-            >
-              {t.home}
-            </button>
+            {phase === 'minigame_play' && !onLaunchMinigame && !waitingScores && (
+              <div className="space-y-2">
+                <div className="text-xs font-semibold text-purple-200 text-center">{miniMeta.title}</div>
+                <ClassicFlightMinigame
+                  variant={activeMinigame}
+                  playerSkin={playerSkin}
+                  t={t}
+                  onDone={(score) => handleMinigameFinish(score)}
+                />
+              </div>
+            )}
+
+            {/* Explicit Win / Loss Outcome Screen (prevents accidental taps returning straight to board) */}
+            {phase === 'minigame_outcome' && (
+              <div
+                className={`rounded-2xl border-2 p-5 text-center space-y-3 ${
+                  didWinMini
+                    ? 'bg-gradient-to-b from-emerald-950/90 to-[#0b1220] border-amber-400/80'
+                    : 'bg-gradient-to-b from-rose-950/75 to-[#0b1220] border-rose-400/60'
+                }`}
+              >
+                <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-[#0b1220] border border-slate-700 mx-auto">
+                  {didWinMini ? (
+                    <Trophy className="w-8 h-8 text-amber-300" />
+                  ) : (
+                    <Gamepad2 className="w-8 h-8 text-rose-300" />
+                  )}
+                </div>
+                <div
+                  className={`font-arcade text-lg tracking-wider ${
+                    didWinMini ? 'text-amber-300' : 'text-rose-300'
+                  }`}
+                >
+                  {didWinMini ? t.partyOutcomeWin : t.partyOutcomeLose}
+                </div>
+                <div className="text-xs font-semibold text-slate-200">
+                  {miniMeta.title} · {t.partyOutcomeRank(myMiniIdx >= 0 ? myMiniIdx + 1 : miniResults.length, miniResults.length)}
+                </div>
+                {myMini && (
+                  <div className="flex items-center justify-center gap-4 text-xs font-mono-tabular pt-1">
+                    <span className="text-slate-200">{myMini.score} pts</span>
+                    <span className="text-emerald-300 font-semibold">
+                      +{myMini.bonus}c{didWinMini ? ' ★' : ''}
+                    </span>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  disabled={!outcomeReady}
+                  onClick={handleContinueFromOutcome}
+                  className="w-full py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-arcade text-xs tracking-wider arcade-btn-shadow disabled:opacity-50"
+                >
+                  {t.partyContinueBtn}
+                </button>
+              </div>
+            )}
+
+            {phase === 'minigame_results' && (
+              <div className="space-y-3">
+                <div className="text-center text-xs font-semibold text-amber-300">{miniMeta.title}</div>
+                <div className="divide-y divide-[#1d2d45] bg-[#0b1220] border border-[#263854] rounded-xl px-3">
+                  {miniResults.map((r, idx) => (
+                    <div key={r.id} className="py-2 flex items-center gap-2 text-xs">
+                      <span className="font-mono-tabular text-slate-400 w-4">#{idx + 1}</span>
+                      <PixelBirdPreview skinId={r.skinId} scale={1} className="w-6 h-4 shrink-0" />
+                      <span className={`flex-1 truncate ${r.id === selfId ? 'text-amber-200 font-bold' : 'text-slate-200'}`}>
+                        {r.alias}
+                      </span>
+                      <span className="font-mono-tabular text-slate-300">{r.score} pts</span>
+                      <span className="font-mono-tabular text-emerald-300 font-semibold">
+                        +{r.bonus}c{idx === 0 ? ' ★' : ''}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={handleNextAfterMinigame}
+                  className="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-arcade text-xs tracking-wider arcade-btn-shadow"
+                >
+                  {round >= PARTY_TOTAL_ROUNDS ? t.partyFinishTitle : t.partyNextRound}
+                </button>
+              </div>
+            )}
+
+            {phase === 'finished' && (
+              <div className="space-y-3">
+                <div className="bg-[#0b1220] border border-amber-400/40 rounded-xl p-4 text-center space-y-1.5">
+                  <Trophy className="w-7 h-7 text-amber-300 mx-auto" />
+                  <div className="font-arcade text-sm text-amber-200">{t.partyFinishTitle}</div>
+                  {sortedStandings[0] && (
+                    <div className="text-xs text-slate-200">
+                      {t.mpWinnerLabel}: <strong className="text-amber-300">{sortedStandings[0].alias}</strong>
+                    </div>
+                  )}
+                  <div className="text-xs font-semibold text-emerald-300">
+                    {t.partyRewardCoins(rewardedCoins)}
+                  </div>
+                </div>
+
+                <div className="divide-y divide-[#1d2d45] bg-[#0b1220] border border-[#263854] rounded-xl px-3">
+                  {sortedStandings.map((p, idx) => (
+                    <div key={p.id} className="py-2 flex items-center gap-2 text-xs">
+                      <span className="font-mono-tabular text-slate-400 w-4">
+                        {idx === 0 ? <Crown className="w-3.5 h-3.5 text-amber-400" /> : `#${idx + 1}`}
+                      </span>
+                      <PixelBirdPreview skinId={p.skinId} scale={1} className="w-6 h-4 shrink-0" />
+                      <span className={`flex-1 truncate ${p.id === selfId ? 'text-amber-200 font-bold' : 'text-slate-200'}`}>
+                        {p.alias}
+                      </span>
+                      <span className="font-mono-tabular text-yellow-300">{p.stars}★</span>
+                      <span className="font-mono-tabular text-amber-300">{p.coins}c</span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={restartParty}
+                    className="py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold text-xs inline-flex items-center justify-center gap-1.5"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    {t.partyPlayAgain}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="py-2.5 rounded-xl bg-[#17253b] hover:bg-[#203350] border border-[#2f4566] text-slate-100 font-semibold text-xs"
+                  >
+                    {t.home}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

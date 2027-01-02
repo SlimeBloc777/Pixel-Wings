@@ -208,7 +208,7 @@ service cloud.firestore {
         data.seed is int && data.seed >= 1 && data.seed <= 2147483647 &&
         isValidMap(data.mapId) &&
         data.maxPlayers is int && data.maxPlayers == 8 &&
-        (!('gameMode' in data) || (data.gameMode is string && data.gameMode in ['classic', 'battle', 'race', 'arena'])) &&
+        (!('gameMode' in data) || (data.gameMode is string && data.gameMode in ['classic', 'battle', 'race', 'arena', 'party'])) &&
         (!('raceLevelIndex' in data) || (data.raceLevelIndex is int && data.raceLevelIndex >= 0 && data.raceLevelIndex <= 49)) &&
         (!('raceRandom' in data) || data.raceRandom is bool) &&
         data.createdAt is timestamp &&
@@ -320,7 +320,7 @@ service cloud.firestore {
         data.roomCode is string && data.roomCode == roomCode &&
         isValidId(data.fromId) && data.fromId == request.auth.uid &&
         isValidId(data.toId) && data.toId != data.fromId &&
-        data.signalType is string && data.signalType in ['offer', 'answer', 'ice'] &&
+        data.signalType is string && data.signalType in ['offer', 'answer', 'ice', 'party'] &&
         data.payload is string && data.payload.size() >= 2 && data.payload.size() <= 8192 &&
         data.createdAt is timestamp;
     }

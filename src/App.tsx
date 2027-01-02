@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
   GoogleAuthProvider,
@@ -46,7 +46,7 @@ import { LanModal } from './components/LanModal';
 import { LeaderboardPanel } from './components/LeaderboardPanel';
 import { MedalBadge } from './components/MedalBadge';
 import { ModsModal } from './components/ModsModal';
-import { PartyModeModal } from './components/PartyModeModal';
+import { PartyModeModal, type PartyOnlineConfig } from './components/PartyModeModal';
 import { SettingsModal } from './components/SettingsModal';
 import { SkinSelector } from './components/SkinSelector';
 import { ToastStack } from './components/ToastStack';
@@ -114,6 +114,7 @@ import {
   stepBotFlight,
   type BotRuntimeState,
   type PartyMinigameId,
+  type PartyPacket,
 } from './game/multiplayer';
 import {
   getActiveModMap,
@@ -425,6 +426,30 @@ function PixelWingApp() {
     seq: number;
   } | null>(null);
   const partyResultSeqRef = useRef(0);
+  const [partyP2PPacket, setPartyP2PPacket] = useState<{
+    packet: PartyPacket;
+    fromPeerId: string;
+    seq: number;
+  } | null>(null);
+  const partyP2PSeqRef = useRef(0);
+  const [isLandscape, setIsLandscape] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? window.innerWidth > window.innerHeight && window.innerWidth >= 560
+      : false,
+  );
+
+  useEffect(() => {
+    const updateOrientation = () => {
+      setIsLandscape(window.innerWidth > window.innerHeight && window.innerWidth >= 560);
+    };
+    updateOrientation();
+    window.addEventListener('resize', updateOrientation);
+    window.addEventListener('orientationchange', updateOrientation);
+    return () => {
+      window.removeEventListener('resize', updateOrientation);
+      window.removeEventListener('orientationchange', updateOrientation);
+    };
+  }, []);
 
   const localSaveRef = useRef(localSave);
   const authUserRef = useRef(authUser);
@@ -1428,6 +1453,24 @@ function PixelWingApp() {
       const nextRoom: LanRoomSnapshot = { ...room, players: roomPlayers };
       setMpMode(roomMode);
       setLanRoom(nextRoom);
+      if (roomMode === 'party') {
+        setPartyExternalResult(null);
+        setActivePartyRun(null);
+        activePartyRunRef.current = null;
+        setPartyP2PPacket(null);
+        setPartySessionOpen(true);
+        setActiveModal('party');
+        updateAchievementsAndSave((prev) => ({
+          save: {
+            ...prev,
+            achievementStats: {
+              ...prev.achievementStats,
+              lanGames: prev.achievementStats.lanGames + 1,
+            },
+          },
+        }));
+        return;
+      }
       setActiveModal('none');
       setLastResult(null);
       setSyncMessageKey('none');
@@ -1598,6 +1641,11 @@ function PixelWingApp() {
         if (ev.targetId === lanSelfIdRef.current) {
           engineRef.current?.applyLaserHitFromRival();
         }
+      },
+      onPartyPacket: (packet, fromPeerId) => {
+        if (activeRoomSourceRef.current && activeRoomSourceRef.current !== 'p2p') return;
+        partyP2PSeqRef.current += 1;
+        setPartyP2PPacket({ packet, fromPeerId, seq: partyP2PSeqRef.current });
       },
       onError: (code) => handleRoomError('p2p', code),
       onStatusChange: (status) => {
@@ -2753,6 +2801,12 @@ function PixelWingApp() {
     localSaveRef.current = updated;
     setLocalSave(updated);
     saveLocalSave(updated);
+    if (activeRoomSourceRef.current === 'p2p' && lanRoomRef.current?.gameMode === 'party') {
+      p2pRef.current?.leaveRoom();
+      activeRoomSourceRef.current = null;
+      setActiveRoomSource(null);
+    }
+    setPartyP2PPacket(null);
     setLocalBotHumanAlias(cleanAlias);
     setPartyExternalResult(null);
     setActivePartyRun(null);
@@ -2844,6 +2898,12 @@ function PixelWingApp() {
     localBotRuntimesRef.current = [];
     setActivePartyRun(null);
     activePartyRunRef.current = null;
+    if (activeRoomSourceRef.current === 'p2p' && lanRoomRef.current?.gameMode === 'party') {
+      p2pRef.current?.leaveRoom();
+      activeRoomSourceRef.current = null;
+      setActiveRoomSource(null);
+    }
+    setPartyP2PPacket(null);
     setPartySessionOpen(false);
     setActiveModal('none');
     engineRef.current?.clearPartyMinigame();
@@ -3126,7 +3186,7 @@ function PixelWingApp() {
     startLanBusyWatchdog(14000, true);
     setLanError(null);
     persistAlias(alias);
-    const modeForRoom: MultiplayerMode = mpModeRef.current === 'party' ? 'classic' : mpModeRef.current;
+    const modeForRoom: MultiplayerMode = mpModeRef.current;
     void p2pRef.current
       ?.createRoom(
         alias,
@@ -3187,6 +3247,23 @@ function PixelWingApp() {
     engineRef.current?.setMatchSeed(null);
     engineRef.current?.setMultiplayerMode('classic');
   };
+
+  const handleSendPartyPacket = useCallback((packet: PartyPacket) => {
+    p2pRef.current?.sendPartyPacket(packet);
+  }, []);
+
+  const partyOnlineConfig = useMemo<PartyOnlineConfig | null>(() => {
+    if (activeRoomSource !== 'p2p' || !lanRoom || lanRoom.gameMode !== 'party' || !lanSelfId) {
+      return null;
+    }
+    return {
+      room: lanRoom,
+      selfId: lanSelfId,
+      isHost: lanRoom.hostId === lanSelfId,
+      incomingPacket: partyP2PPacket,
+      onSendPacket: handleSendPartyPacket,
+    };
+  }, [activeRoomSource, lanRoom, lanSelfId, partyP2PPacket, handleSendPartyPacket]);
 
   const isWide = viewMode === 'wide';
   const frameSizeClass = isWide
@@ -3994,35 +4071,48 @@ function PixelWingApp() {
       </div>
 
       {/* Persistent Party Mode Modal (stays mounted while main-canvas minigames run) */}
-      {partySessionOpen && (
-        <div
-          className={
-            activeModal === 'party' && !activePartyRun
-              ? 'fixed inset-0 z-50 bg-[#0b1220]/80 backdrop-blur-sm flex items-center justify-center p-4'
-              : 'hidden'
-          }
-          onClick={handleCloseParty}
-        >
+      {partySessionOpen && (() => {
+        const isPartyFullscreen = viewMode === 'wide' || isLandscape;
+        return (
           <div
-            role="dialog"
-            aria-modal="true"
-            className="w-full max-w-md max-h-[85dvh] bg-[#111c2d] border border-[#263854] rounded-2xl p-5 flex flex-col overflow-hidden arcade-shadow animate-arcade-pop"
-            onClick={(e) => e.stopPropagation()}
+            className={
+              activeModal === 'party' && !activePartyRun
+                ? isPartyFullscreen
+                  ? 'fixed inset-0 z-50 bg-[#0b1220] flex'
+                  : 'fixed inset-0 z-50 bg-[#0b1220]/90 flex items-center justify-center p-3 sm:p-4'
+                : 'hidden'
+            }
+            onClick={isPartyFullscreen ? undefined : handleCloseParty}
           >
-            <PartyModeModal
-              t={t}
-              playerAlias={userProfile?.displayName || localBotHumanAlias || localSave.lanAlias || 'Player'}
-              playerSkin={effectiveSelectedSkin}
-              botCount={botCount}
-              botDifficulty={botDifficulty}
-              onAwardCoins={handleAwardPartyCoins}
-              onLaunchMinigame={handleLaunchPartyMinigame}
-              externalMinigameResult={partyExternalResult}
-              onClose={handleCloseParty}
-            />
+            <div
+              role="dialog"
+              aria-modal="true"
+              className={
+                isPartyFullscreen
+                  ? 'w-screen h-dvh bg-[#111c2d] p-2.5 sm:p-3 flex flex-col overflow-hidden'
+                  : 'w-full max-w-lg max-h-[90dvh] bg-[#111c2d] border border-[#263854] rounded-2xl p-4 sm:p-5 flex flex-col overflow-hidden arcade-shadow animate-arcade-pop'
+              }
+              onClick={(e) => e.stopPropagation()}
+            >
+              <PartyModeModal
+                t={t}
+                playerAlias={userProfile?.displayName || localBotHumanAlias || localSave.lanAlias || 'Player'}
+                playerSkin={effectiveSelectedSkin}
+                botCount={botCount}
+                botDifficulty={botDifficulty}
+                boardRenderMode={localSave.graphics.partyBoardRender ?? '3d'}
+                onChangeBoardRenderMode={(mode) => handleChangeGraphics({ partyBoardRender: mode })}
+                online={partyOnlineConfig}
+                fullscreen={isPartyFullscreen}
+                onAwardCoins={handleAwardPartyCoins}
+                onLaunchMinigame={handleLaunchPartyMinigame}
+                externalMinigameResult={partyExternalResult}
+                onClose={handleCloseParty}
+              />
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Modal: Ranking Global & Cuenta / Aspectos / Ajustes */}
       {activeModal !== 'none' && activeModal !== 'party' && (

@@ -309,31 +309,32 @@ export function LanModal({
                 </div>
               )}
 
-              {/* Classic / Battle / Race / Arena selector for Online P2P */}
+              {/* Classic / Battle / Party / Race / Arena selector for Online P2P */}
               <div className="space-y-1.5">
                 <div className="text-xs font-medium text-slate-300">{t.mpModeLabel}</div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                  {mpModeOptions
-                    .filter((opt) => opt.id !== 'party')
-                    .map((opt) => {
-                      const selected = (mpMode === 'party' ? 'classic' : mpMode) === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => onChangeMpMode(opt.id)}
-                          className={`py-2 px-1.5 rounded-xl border text-[11px] font-semibold transition-colors inline-flex items-center justify-center gap-1 ${
-                            selected
-                              ? opt.activeClass
-                              : 'bg-[#0b1220]/70 border-[#263854] text-slate-300 hover:bg-[#17253b]'
-                          }`}
-                        >
-                          {opt.icon}
-                          <span className="truncate">{opt.label}</span>
-                        </button>
-                      );
-                    })}
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+                  {mpModeOptions.map((opt) => {
+                    const selected = mpMode === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => onChangeMpMode(opt.id)}
+                        className={`py-2 px-1.5 rounded-xl border text-[11px] font-semibold transition-colors inline-flex items-center justify-center gap-1 ${
+                          selected
+                            ? opt.activeClass
+                            : 'bg-[#0b1220]/70 border-[#263854] text-slate-300 hover:bg-[#17253b]'
+                        }`}
+                      >
+                        {opt.icon}
+                        <span className="truncate">{opt.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
+                {mpMode === 'party' && (
+                  <p className="text-[11px] text-amber-200/90 leading-snug">{t.partyOnlineHostNote}</p>
+                )}
                 {mpMode === 'arena' && (
                   <p className="text-[11px] text-indigo-200/90 leading-snug">{t.mpModeArenaDesc}</p>
                 )}

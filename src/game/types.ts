@@ -69,6 +69,7 @@ export type ResolutionMode = 'low' | 'medium' | 'high';
 export type ParticlesMode = 'off' | 'low' | 'full';
 export type BackdropMode = 'low' | 'full';
 export type FpsCap = 'auto' | 60 | 90 | 120 | 144;
+export type PartyBoardRenderMode = '3d' | '2d';
 
 export interface GraphicsSettings {
   resolution: ResolutionMode;
@@ -77,6 +78,7 @@ export interface GraphicsSettings {
   fpsCap: FpsCap;
   screenShake: boolean;
   haptics: boolean;
+  partyBoardRender?: PartyBoardRenderMode;
 }
 
 export interface BirdSkin {

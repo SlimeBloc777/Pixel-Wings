@@ -17,6 +17,7 @@ import type {
   LocalSaveData,
   MapId,
   ParticlesMode,
+  PartyBoardRenderMode,
   ResolutionMode,
   ViewMode,
 } from './types';
@@ -28,6 +29,7 @@ export const DEFAULT_GRAPHICS: GraphicsSettings = {
   fpsCap: 'auto',
   screenShake: true,
   haptics: true,
+  partyBoardRender: '3d',
 };
 
 const DEFAULT_SAVE: LocalSaveData = {
@@ -72,6 +74,7 @@ function sanitizeGraphics(raw: unknown): GraphicsSettings {
     fpsCap,
     screenShake: typeof g.screenShake === 'boolean' ? g.screenShake : true,
     haptics: typeof g.haptics === 'boolean' ? g.haptics : true,
+    partyBoardRender: (g.partyBoardRender === '2d' ? '2d' : '3d') as PartyBoardRenderMode,
   };
 }
 

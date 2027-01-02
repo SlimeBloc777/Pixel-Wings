@@ -15,7 +15,13 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { VALID_MAP_IDS, VALID_SKIN_IDS } from '../game/constants';
-import { ARENA_MAX_LIVES, ARENA_MAX_PLAYERS, BATTLE_MAX_LIVES, assignArenaTeams } from '../game/multiplayer';
+import {
+  ARENA_MAX_LIVES,
+  ARENA_MAX_PLAYERS,
+  BATTLE_MAX_LIVES,
+  assignArenaTeams,
+  type PartyPacket,
+} from '../game/multiplayer';
 import type {
   ArenaTeam,
   BirdSkinId,
@@ -35,6 +41,7 @@ export interface P2PCallbacks {
   onPlayerState: (player: LanPlayerState) => void;
   onStealConfirmed: (event: LanStealEvent) => void;
   onLaserHit?: (event: { attackerId: string; attackerAlias: string; targetId: string }) => void;
+  onPartyPacket?: (packet: PartyPacket, fromPeerId: string) => void;
   onError: (code: string) => void;
   onStatusChange: (status: 'idle' | 'connecting' | 'connected' | 'error') => void;
   onTransportChange?: (kind: P2PTransportKind) => void;
@@ -270,7 +277,10 @@ export class PixelWingP2PClient {
         const nextStatus = rd.status === 'playing' ? 'playing' : 'lobby';
         const nextSeed = Number(rd.seed || this.room.seed || 1);
         const nextMode =
-          rd.gameMode === 'battle' || rd.gameMode === 'race' || rd.gameMode === 'arena'
+          rd.gameMode === 'battle' ||
+          rd.gameMode === 'race' ||
+          rd.gameMode === 'arena' ||
+          rd.gameMode === 'party'
             ? rd.gameMode
             : this.room.gameMode;
         const startedNow =
@@ -395,7 +405,7 @@ export class PixelWingP2PClient {
   private async writeSignal(
     roomCode: string,
     toId: string,
-    signalType: 'offer' | 'answer' | 'ice',
+    signalType: 'offer' | 'answer' | 'ice' | 'party',
     data: unknown,
   ) {
     if (!this.selfId) return;
@@ -584,6 +594,15 @@ export class PixelWingP2PClient {
       if (this.isHost) {
         this.broadcastP2P(msg, fromPeerId);
       }
+      return;
+    }
+
+    if (type === 'p2p_party' && msg.packet && typeof msg.packet === 'object') {
+      const packet = msg.packet as PartyPacket;
+      this.callbacks.onPartyPacket?.(packet, fromPeerId);
+      if (this.isHost && packet.kind === 'state') {
+        this.broadcastP2P(msg, fromPeerId);
+      }
     }
   }
 
@@ -753,6 +772,8 @@ export class PixelWingP2PClient {
         } else {
           await pc.addIceCandidate(new RTCIceCandidate(candidate));
         }
+      } else if (signalType === 'party' && parsed && typeof parsed === 'object') {
+        this.callbacks.onPartyPacket?.(parsed as PartyPacket, fromId);
       }
     } catch (err) {
       console.warn('P2P handshake error:', err);
@@ -781,7 +802,12 @@ export class PixelWingP2PClient {
     this.alias = sanitizeAlias(alias);
     this.skinId = sanitizeSkin(skinId);
     this.gameMode =
-      gameMode === 'battle' || gameMode === 'race' || gameMode === 'arena' ? gameMode : 'classic';
+      gameMode === 'battle' ||
+      gameMode === 'race' ||
+      gameMode === 'arena' ||
+      gameMode === 'party'
+        ? gameMode
+        : 'classic';
     const safeMap = sanitizeMap(mapId);
 
     let code = generateRoomCode();
@@ -798,7 +824,7 @@ export class PixelWingP2PClient {
         status: 'lobby',
         seed,
         mapId: safeMap,
-        maxPlayers: this.gameMode === 'arena' ? ARENA_MAX_PLAYERS : 8,
+        maxPlayers: 8,
         gameMode: this.gameMode,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -927,7 +953,10 @@ export class PixelWingP2PClient {
 
       this.hostId = hostId;
       this.gameMode =
-        rd.gameMode === 'battle' || rd.gameMode === 'race' || rd.gameMode === 'arena'
+        rd.gameMode === 'battle' ||
+        rd.gameMode === 'race' ||
+        rd.gameMode === 'arena' ||
+        rd.gameMode === 'party'
           ? rd.gameMode
           : 'classic';
       this.room = {
@@ -1104,6 +1133,30 @@ export class PixelWingP2PClient {
     }
     if (this.hostId) {
       this.sendJson(this.channels.get(this.hostId), msg);
+    }
+  }
+
+  public sendPartyPacket(packet: PartyPacket) {
+    if (!this.room || !this.selfId) return;
+    const msg = { type: 'p2p_party', packet };
+    if (this.isHost) {
+      this.broadcastP2P(msg);
+      // Relay fallback for any peers whose WebRTC DataChannel didn't open
+      for (const p of this.room.players) {
+        if (p.id === this.selfId || p.isBot) continue;
+        const ch = this.channels.get(p.id);
+        if (!ch || ch.readyState !== 'open') {
+          void this.writeSignal(this.room.code, p.id, 'party', packet);
+        }
+      }
+      return;
+    }
+    if (!this.hostId) return;
+    const hostCh = this.channels.get(this.hostId);
+    if (hostCh && hostCh.readyState === 'open') {
+      this.sendJson(hostCh, msg);
+    } else {
+      void this.writeSignal(this.room.code, this.hostId, 'party', packet);
     }
   }
 

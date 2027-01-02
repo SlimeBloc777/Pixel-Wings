@@ -8,6 +8,7 @@ import type {
   MedalId,
   TimePhaseId,
 } from './types';
+import type { BossAttackKind } from './bosses';
 
 export const LANGUAGE_OPTIONS: { id: LanguageId; short: string; label: string }[] = [
   { id: 'es', short: 'ES', label: 'Español' },
@@ -312,6 +313,7 @@ export interface TranslationStrings {
   bossVictoryTitle: string;
   bossDefeatTitle: string;
   bossNames: Record<number, string>;
+  bossAttackNames: Record<BossAttackKind, string>;
   mpWinnerLastAlive: string;
   mpWinnerHighScore: string;
   mpWinnerLabel: string;
@@ -376,6 +378,21 @@ export interface TranslationStrings {
   partyLeft: string;
   partyRight: string;
   partyPlayAgain: string;
+  partyBoardLabel: string;
+  partyBoard3d: string;
+  partyBoard2d: string;
+  partyBoardTvLite: string;
+  partyCenterCam: string;
+  partyWaitingTurn: (name: string) => string;
+  partyWaitingResults: string;
+  partyOutcomeWin: string;
+  partyOutcomeLose: string;
+  partyOutcomeRank: (rank: number, total: number) => string;
+  partyContinueBtn: string;
+  partyOnlineHostNote: string;
+  partyFillBotsBtn: string;
+  partyMoving: string;
+  partyDiceHint: string;
   authOrEmail: string;
   authBackToOptions: string;
   authTabLogin: string;
@@ -852,6 +869,15 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
       9: 'Serafín Astral',
       10: 'Rey Gárgola',
     },
+    bossAttackNames: {
+      volley: 'RÁFAGA',
+      lanes_beam: 'LÁSER DOBLE',
+      wave_orbs: 'ORBES ONDA',
+      burst_spread: 'ABANICO',
+      sweeping_laser: 'BARRIDO LÁSER',
+      spiral_ring: 'ESPIRAL',
+      cross_barrage: 'CRUCE DOBLE',
+    },
     mpWinnerLastAlive: 'Último en pie',
     mpWinnerHighScore: 'Mayor puntaje',
     mpWinnerLabel: 'Ganador',
@@ -916,6 +942,21 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     partyLeft: 'Izq',
     partyRight: 'Der',
     partyPlayAgain: 'Jugar otra vez',
+    partyBoardLabel: 'Tablero Party',
+    partyBoard3d: '3D Voxel',
+    partyBoard2d: '2D Renovado',
+    partyBoardTvLite: 'TV Ligero',
+    partyCenterCam: 'Centrar',
+    partyWaitingTurn: (name) => `Esperando a ${name}…`,
+    partyWaitingResults: 'Esperando puntajes de la sala…',
+    partyOutcomeWin: '¡VICTORIA!',
+    partyOutcomeLose: 'DERROTA',
+    partyOutcomeRank: (rank, total) => `Puesto #${rank} de ${total}`,
+    partyContinueBtn: 'Continuar',
+    partyOnlineHostNote: 'Partida en línea: el anfitrión coordina turnos y dados.',
+    partyFillBotsBtn: 'Rellenar con bots',
+    partyMoving: 'Avanzando…',
+    partyDiceHint: 'Arrastra para girar · D-Pad en TV',
     authOrEmail: 'Entrar con correo',
     authBackToOptions: 'Volver',
     authTabLogin: 'Entrar',
@@ -1419,6 +1460,15 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
       9: 'Astral Seraph',
       10: 'Gargoyle King',
     },
+    bossAttackNames: {
+      volley: 'VOLLEY',
+      lanes_beam: 'TWIN BEAM',
+      wave_orbs: 'WAVE ORBS',
+      burst_spread: 'SPREAD',
+      sweeping_laser: 'LASER SWEEP',
+      spiral_ring: 'SPIRAL',
+      cross_barrage: 'CROSSFIRE',
+    },
     mpWinnerLastAlive: 'Last standing',
     mpWinnerHighScore: 'Highest score',
     mpWinnerLabel: 'Winner',
@@ -1483,6 +1533,21 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     partyLeft: 'Left',
     partyRight: 'Right',
     partyPlayAgain: 'Play again',
+    partyBoardLabel: 'Party Board',
+    partyBoard3d: '3D Voxel',
+    partyBoard2d: '2D Renewed',
+    partyBoardTvLite: 'TV Lite',
+    partyCenterCam: 'Center',
+    partyWaitingTurn: (name) => `Waiting for ${name}…`,
+    partyWaitingResults: 'Waiting for room scores…',
+    partyOutcomeWin: 'VICTORY!',
+    partyOutcomeLose: 'DEFEAT',
+    partyOutcomeRank: (rank, total) => `Rank #${rank} of ${total}`,
+    partyContinueBtn: 'Continue',
+    partyOnlineHostNote: 'Online match: host coordinates turns and dice rolls.',
+    partyFillBotsBtn: 'Fill with bots',
+    partyMoving: 'Moving…',
+    partyDiceHint: 'Drag to orbit · D-Pad on TV',
     authOrEmail: 'Sign in with email',
     authBackToOptions: 'Back',
     authTabLogin: 'Sign in',
@@ -1986,6 +2051,15 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
       9: 'Serafim Astral',
       10: 'Rei Gárgula',
     },
+    bossAttackNames: {
+      volley: 'RAJADA',
+      lanes_beam: 'RAIO DUPLO',
+      wave_orbs: 'ORBES ONDA',
+      burst_spread: 'LEQUE',
+      sweeping_laser: 'VARREDURA',
+      spiral_ring: 'ESPIRAL',
+      cross_barrage: 'FOGO CRUZ.',
+    },
     mpWinnerLastAlive: 'Último vivo',
     mpWinnerHighScore: 'Maior pontuação',
     mpWinnerLabel: 'Vencedor',
@@ -2050,6 +2124,21 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     partyLeft: 'Esq',
     partyRight: 'Dir',
     partyPlayAgain: 'Jogar novamente',
+    partyBoardLabel: 'Tabuleiro Party',
+    partyBoard3d: '3D Voxel',
+    partyBoard2d: '2D Renovado',
+    partyBoardTvLite: 'TV Leve',
+    partyCenterCam: 'Centralizar',
+    partyWaitingTurn: (name) => `Aguardando ${name}…`,
+    partyWaitingResults: 'Aguardando pontuações da sala…',
+    partyOutcomeWin: 'VITÓRIA!',
+    partyOutcomeLose: 'DERROTA',
+    partyOutcomeRank: (rank, total) => `Posição #${rank} de ${total}`,
+    partyContinueBtn: 'Continuar',
+    partyOnlineHostNote: 'Partida online: o anfitrião coordena turnos e dados.',
+    partyFillBotsBtn: 'Preencher com bots',
+    partyMoving: 'Avançando…',
+    partyDiceHint: 'Arraste para girar · D-Pad na TV',
     authOrEmail: 'Entrar com e-mail',
     authBackToOptions: 'Voltar',
     authTabLogin: 'Entrar',
@@ -2553,6 +2642,15 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
       9: 'Séraphin Astral',
       10: 'Roi Gargouille',
     },
+    bossAttackNames: {
+      volley: 'SALVE',
+      lanes_beam: 'DOUBLE LASER',
+      wave_orbs: 'ORBES ONDE',
+      burst_spread: 'ÉVENTAIL',
+      sweeping_laser: 'BALAYAGE',
+      spiral_ring: 'SPIRALE',
+      cross_barrage: 'TIR CROISÉ',
+    },
     mpWinnerLastAlive: 'Dernier survivant',
     mpWinnerHighScore: 'Meilleur score',
     mpWinnerLabel: 'Vainqueur',
@@ -2617,6 +2715,21 @@ export const TRANSLATIONS: Record<LanguageId, TranslationStrings> = {
     partyLeft: 'Gauche',
     partyRight: 'Droite',
     partyPlayAgain: 'Rejouer',
+    partyBoardLabel: 'Plateau Party',
+    partyBoard3d: '3D Voxel',
+    partyBoard2d: '2D Rénové',
+    partyBoardTvLite: 'TV Léger',
+    partyCenterCam: 'Centrer',
+    partyWaitingTurn: (name) => `En attente de ${name}…`,
+    partyWaitingResults: 'En attente des scores…',
+    partyOutcomeWin: 'VICTOIRE !',
+    partyOutcomeLose: 'DÉFAITE',
+    partyOutcomeRank: (rank, total) => `Rang #${rank} sur ${total}`,
+    partyContinueBtn: 'Continuer',
+    partyOnlineHostNote: 'Partie en ligne : l’hôte gère les tours et les dés.',
+    partyFillBotsBtn: 'Compléter (bots)',
+    partyMoving: 'Déplacement…',
+    partyDiceHint: 'Glisser pour pivoter · D-Pad TV',
     authOrEmail: 'Connexion par e-mail',
     authBackToOptions: 'Retour',
     authTabLogin: 'Connexion',

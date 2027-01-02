@@ -255,7 +255,7 @@
         },
         "gameMode": {
           "type": "string",
-          "enum": ["classic", "battle", "race", "arena"],
+          "enum": ["classic", "battle", "race", "arena", "party"],
           "description": "Optional room game mode."
         },
         "raceLevelIndex": {
@@ -481,7 +481,7 @@
         },
         "signalType": {
           "type": "string",
-          "enum": ["offer", "answer", "ice"],
+          "enum": ["offer", "answer", "ice", "party"],
           "description": "WebRTC signaling payload type."
         },
         "payload": {

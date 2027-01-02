@@ -49,7 +49,12 @@ import {
   calculateMedal,
   isChristmasEventActive,
 } from './constants';
-import { getBossDef, type BossAttackKind, type BossDef } from './bosses';
+import {
+  BOSS_POST_ATTACK_COOLDOWN,
+  getBossDef,
+  type BossAttackKind,
+  type BossDef,
+} from './bosses';
 import { TRANSLATIONS } from './i18n';
 import { drawBirdSprite, drawBossSprite, drawCoinSprite, drawPowerUpSprite } from './sprites';
 import { DEFAULT_GRAPHICS } from './storage';
@@ -96,6 +101,7 @@ interface Pipe {
   moveAmp: number;
   moveSpeed: number;
   movePhase: number;
+  perfectFlashTimer?: number;
 }
 
 interface BossProjectile {
@@ -641,6 +647,8 @@ export class PixelWingEngine {
   private partyScore = 0;
   private partyCoinSpawnTimer = 0;
   private partyWinnerFlag = false;
+  private partyPrevCoinGapY = PLAY_HEIGHT * 0.48;
+  private partyLastSpeedTier = 0;
 
   // Boss & Boss Rush state
   private bossActive = false;
@@ -653,12 +661,15 @@ export class PixelWingEngine {
   private bossY = PLAY_HEIGHT * 0.42;
   private bossTargetY = PLAY_HEIGHT * 0.42;
   private bossHurtFlash = 0;
-  private bossAttackTimer = 1.6;
+  private bossAttackPhase: 'cooldown' | 'telegraph' | 'attacking' = 'cooldown';
+  private bossCooldownTimer = BOSS_POST_ATTACK_COOLDOWN;
   private bossTelegraphTimer = 0;
+  private bossTelegraphTotal = 1.1;
+  private bossAttackBeamTimer = 0;
+  private bossVolleySafeSlot = 0;
   private bossActivePattern: BossAttackKind = 'volley';
   private bossLastPattern: BossAttackKind | null = null;
   private bossTelegraphLanes: number[] = [];
-  private bossTelegraphColumns: number[] = [];
   private bossLaserSpawnTimer = 2.4;
   private bossShieldSpawnTimer = 9.0;
   private bossPlayerHearts = BOSS_PLAYER_MAX_HEARTS;
@@ -1205,6 +1216,8 @@ export class PixelWingEngine {
     this.partyScore = 0;
     this.partyCoinSpawnTimer = 0.35;
     this.partyWinnerFlag = false;
+    this.partyPrevCoinGapY = PLAY_HEIGHT * 0.48;
+    this.partyLastSpeedTier = 0;
     if (typeof opts?.seed === 'number') {
       this.setMatchSeed(opts.seed);
     }
@@ -1513,10 +1526,13 @@ export class PixelWingEngine {
       this.bossX = this.width + 96;
       this.bossY = PLAY_HEIGHT * 0.42;
       this.bossTargetY = PLAY_HEIGHT * 0.42;
-      this.bossAttackTimer = 1.65;
+      this.bossAttackPhase = 'cooldown';
+      this.bossCooldownTimer = BOSS_POST_ATTACK_COOLDOWN;
       this.bossTelegraphTimer = 0;
+      this.bossTelegraphTotal = def.telegraphDuration;
+      this.bossAttackBeamTimer = 0;
+      this.bossVolleySafeSlot = 0;
       this.bossTelegraphLanes = [];
-      this.bossTelegraphColumns = [];
       this.bossLastPattern = null;
       this.bossLaserSpawnTimer = 2.1;
       this.bossShieldSpawnTimer = 9.5;
@@ -1766,6 +1782,11 @@ export class PixelWingEngine {
         : this.adventureLevel.speed;
       return base * respawnScale;
     }
+    if (this.partyVariant === 'pipe_sprint') {
+      const sprintRaw = Math.min(290, BASE_SPEED + 12 + this.pipesCleared * 14);
+      const sprintScaled = this.slowmoTime > 0 ? sprintRaw * SLOWMO_SPEED_FACTOR : sprintRaw;
+      return sprintScaled * respawnScale;
+    }
     const raw = Math.min(MAX_SPEED, BASE_SPEED + this.getSpeedLevel() * SPEED_STEP_PER_LEVEL);
     const scaled = this.slowmoTime > 0 ? raw * SLOWMO_SPEED_FACTOR : raw;
     return scaled * respawnScale * this.getActivePhysics().speedScale;
@@ -1925,6 +1946,38 @@ export class PixelWingEngine {
         collected: false,
         phase: this.rand() * Math.PI * 2,
       });
+    }
+
+    if (this.partyVariant === 'coin_rain') {
+      // Guided, 100% reachable 3-coin lane flowing from previous gap center into this pipe's open gap
+      const prevY = this.partyPrevCoinGapY;
+      this.partyPrevCoinGapY = baseGapY;
+      const spacing = PIPE_SPACING;
+      const clampOpenY = (val: number) => Math.max(76, Math.min(PLAY_HEIGHT - 68, val));
+      const x1 = pipeX - spacing * 0.46;
+      const x2 = pipeX - spacing * 0.22;
+      const x3 = pipeX + PIPE_WIDTH / 2;
+      const y1 = clampOpenY(prevY + (baseGapY - prevY) * 0.35);
+      const y2 = clampOpenY(prevY + (baseGapY - prevY) * 0.78);
+      const y3 = clampOpenY(baseGapY);
+      const lane: Array<{ x: number; y: number }> = [
+        { x: x1, y: y1 },
+        { x: x2, y: y2 },
+        { x: x3, y: y3 },
+      ];
+      for (const pt of lane) {
+        if (pt.x > this.birdX + 48) {
+          this.coinsList.push({
+            x: pt.x,
+            y: pt.y,
+            baseY: pt.y,
+            collected: false,
+            phase: this.rand() * Math.PI * 2,
+            magnetized: false,
+          });
+        }
+      }
+      return;
     }
 
     const coinRoll = this.rand();
@@ -2391,24 +2444,9 @@ export class PixelWingEngine {
       this.emitHud(true);
     }
 
-    // ---- Embedded Party Mode minigame countdown & coin storm ----
+    // ---- Embedded Party Mode minigame countdown ----
     if (this.partyVariant && this.gameState === 'PLAYING') {
       this.partyTimeLeft = Math.max(0, this.partyTimeLeft - dt);
-      if (this.partyVariant === 'coin_rain') {
-        this.partyCoinSpawnTimer -= dt;
-        if (this.partyCoinSpawnTimer <= 0) {
-          this.partyCoinSpawnTimer = 0.34;
-          const cy = 62 + this.rand() * (PLAY_HEIGHT - 124);
-          this.coinsList.push({
-            x: this.width + 16,
-            y: cy,
-            baseY: cy,
-            collected: false,
-            phase: this.rand() * Math.PI * 2,
-            magnetized: false,
-          });
-        }
-      }
       if (this.partyTimeLeft <= 0 && this.partyVariant !== 'arena') {
         this.gameState = 'GAME_OVER';
         this.deathFallDone = true;
@@ -2494,7 +2532,12 @@ export class PixelWingEngine {
 
     if (!this.adventureLevel && this.mpMode !== 'race') {
       const lastPipe = this.pipes[this.pipes.length - 1];
-      const pipeGapDist = this.mpMode === 'arena' ? 275 : this.partyVariant === 'pipe_sprint' ? 182 : PIPE_SPACING;
+      const pipeGapDist =
+        this.mpMode === 'arena'
+          ? 275
+          : this.partyVariant === 'pipe_sprint'
+            ? Math.round(186 + Math.min(58, this.pipesCleared * 4))
+            : PIPE_SPACING;
       if (!lastPipe || lastPipe.x <= this.width - pipeGapDist) {
         this.spawnPipe();
       }
@@ -2503,6 +2546,9 @@ export class PixelWingEngine {
     for (let i = this.pipes.length - 1; i >= 0; i--) {
       const p = this.pipes[i];
       p.x -= worldSpeed * dt;
+      if (p.perfectFlashTimer && p.perfectFlashTimer > 0) {
+        p.perfectFlashTimer = Math.max(0, p.perfectFlashTimer - dt);
+      }
       if (p.moving) {
         p.movePhase += p.moveSpeed * dt * (this.slowmoTime > 0 ? 0.65 : 1);
         const offset = Math.sin(p.movePhase) * p.moveAmp;
@@ -2517,11 +2563,21 @@ export class PixelWingEngine {
         if (!inBattleRespawn) {
           this.pipesCleared++;
           this.score++;
+          if (this.partyVariant === 'pipe_sprint') {
+            const tier = Math.floor(this.pipesCleared / 2);
+            if (tier > this.partyLastSpeedTier && tier <= 6) {
+              this.partyLastSpeedTier = tier;
+              const mult = (this.getCurrentSpeed() / BASE_SPEED).toFixed(1);
+              this.addFloatingText(this.birdX, this.birdY - 24, `x${mult} VEL!`, '#38bdf8');
+            }
+          }
           if (this.partyVariant === 'reflex_turbo') {
             const distFromCenter = Math.abs(this.birdY - p.gapY);
             const bonus = distFromCenter <= 18 ? 2 : 1;
             this.partyScore += bonus;
             if (bonus === 2) {
+              p.perfectFlashTimer = 0.55;
+              this.emitParticles(this.birdX, p.gapY, '#fde047', 14, 150);
               this.addFloatingText(this.birdX, this.birdY - 22, '+2 PERFECT', '#fde047');
             }
           }
@@ -2946,9 +3002,11 @@ export class PixelWingEngine {
     this.bossProjectiles = [];
     this.bossPillars = [];
     this.bossEscorts = [];
+    this.bossAttackPhase = 'cooldown';
+    this.bossCooldownTimer = BOSS_POST_ATTACK_COOLDOWN;
     this.bossTelegraphTimer = 0;
+    this.bossAttackBeamTimer = 0;
     this.bossTelegraphLanes = [];
-    this.bossTelegraphColumns = [];
     this.bossLastPattern = null;
     this.powerUps = [];
     this.coins += this.bossDef?.rewardCoins ?? 20;
@@ -2999,7 +3057,13 @@ export class PixelWingEngine {
         this.bossHp = nextDef.maxHp;
         this.bossX = this.width + 96;
         this.bossY = PLAY_HEIGHT * 0.42;
-        this.bossAttackTimer = 1.6;
+        this.bossAttackPhase = 'cooldown';
+        this.bossCooldownTimer = BOSS_POST_ATTACK_COOLDOWN;
+        this.bossTelegraphTimer = 0;
+        this.bossTelegraphTotal = nextDef.telegraphDuration;
+        this.bossAttackBeamTimer = 0;
+        this.bossTelegraphLanes = [];
+        this.bossLastPattern = null;
         this.bossLaserSpawnTimer = 2.0;
         this.bossPillarSpawnTimer = 2.4;
         this.spawnBossEscorts(nextDef.world);
@@ -3139,17 +3203,33 @@ export class PixelWingEngine {
       }
     }
 
-    // Telegraph & execute attack pattern (avoid repeats & escalate gently in Phase 2)
+    // Anti-stack attack state machine: cooldown (1.8s after clear) -> telegraph -> attacking
     const enraged = this.bossHp <= Math.ceil(this.bossMaxHp * 0.5);
-    if (this.bossTelegraphTimer > 0) {
+    if (this.bossAttackBeamTimer > 0) {
+      this.bossAttackBeamTimer = Math.max(0, this.bossAttackBeamTimer - dt);
+    }
+
+    if (this.bossAttackPhase === 'telegraph') {
       this.bossTelegraphTimer = Math.max(0, this.bossTelegraphTimer - dt);
       if (this.bossTelegraphTimer === 0) {
         this.executeBossAttack(def, enraged);
-        this.bossTelegraphColumns = [];
+        this.bossAttackBeamTimer =
+          this.bossActivePattern === 'lanes_beam'
+            ? 0.46
+            : this.bossActivePattern === 'sweeping_laser'
+              ? 0.52
+              : 0;
+        this.bossAttackPhase = 'attacking';
+      }
+    } else if (this.bossAttackPhase === 'attacking') {
+      if (this.bossProjectiles.length === 0 && this.bossAttackBeamTimer <= 0) {
+        this.bossAttackPhase = 'cooldown';
+        this.bossCooldownTimer = BOSS_POST_ATTACK_COOLDOWN;
+        this.bossTelegraphLanes = [];
       }
     } else {
-      this.bossAttackTimer -= dt;
-      if (this.bossAttackTimer <= 0) {
+      this.bossCooldownTimer -= dt;
+      if (this.bossCooldownTimer <= 0) {
         const pool =
           def.patterns.length > 1 && this.bossLastPattern
             ? def.patterns.filter((p) => p !== this.bossLastPattern)
@@ -3157,40 +3237,32 @@ export class PixelWingEngine {
         const pat = pool[Math.floor(Math.random() * pool.length)];
         this.bossLastPattern = pat;
         this.bossActivePattern = pat;
-        this.bossTelegraphTimer = enraged
-          ? Math.max(0.46, def.telegraphDuration * 0.92)
+        this.bossTelegraphTotal = enraged
+          ? Math.max(0.84, def.telegraphDuration * 0.92)
           : def.telegraphDuration;
-        this.bossAttackTimer = enraged
-          ? Math.max(1.55, def.attackInterval * 0.84)
-          : def.attackInterval;
-        this.bossTelegraphColumns = [];
-        // Precompute telegraph lanes / sky columns (always leaves clear safe corridors!)
+        this.bossTelegraphTimer = this.bossTelegraphTotal;
+        this.bossAttackPhase = 'telegraph';
+
+        // Precompute exact lanes so visual guide lines match incoming projectiles/beams
         if (pat === 'lanes_beam') {
           const allLanes = [82, 174, 268, 358];
           const chosenIdx = Math.floor(Math.random() * allLanes.length);
-          this.bossTelegraphLanes = enraged
-            ? [
-                allLanes[chosenIdx],
-                allLanes[(chosenIdx + 2) % allLanes.length],
-              ]
-            : [
-                allLanes[chosenIdx],
-                allLanes[(chosenIdx + 2) % allLanes.length],
-              ];
+          this.bossTelegraphLanes = [
+            allLanes[chosenIdx],
+            allLanes[(chosenIdx + 2) % allLanes.length],
+          ];
         } else if (pat === 'sweeping_laser') {
           const topSweep = Math.random() < 0.5;
           this.bossTelegraphLanes = topSweep ? [92, 152, 212] : [228, 288, 348];
         } else if (pat === 'cross_barrage') {
-          this.bossTelegraphLanes = [108, 326];
-        } else if (pat === 'meteor_rain') {
-          const count = enraged ? 4 : 3;
-          const minX = Math.max(96, this.birdX - 10);
-          const maxX = Math.max(minX + 120, this.bossX - 75);
-          const step = (maxX - minX) / count;
-          for (let m = 0; m < count; m++) {
-            this.bossTelegraphColumns.push(Math.round(minX + step * (m + 0.5)));
-          }
-          this.bossTelegraphLanes = [];
+          this.bossTelegraphLanes = [92, 336];
+        } else if (pat === 'volley') {
+          this.bossVolleySafeSlot = Math.floor(Math.random() * 4);
+          const heights = [76, 168, 260, 350];
+          this.bossTelegraphLanes = heights.filter((_, idx) => idx !== this.bossVolleySafeSlot);
+        } else if (pat === 'wave_orbs') {
+          const count = def.world >= 6 || enraged ? 3 : 2;
+          this.bossTelegraphLanes = Array.from({ length: count }, (_, i) => 110 + i * 115);
         } else {
           this.bossTelegraphLanes = [Math.max(76, Math.min(PLAY_HEIGHT - 86, this.bossY))];
         }
@@ -3275,26 +3347,6 @@ export class PixelWingEngine {
       return;
     }
 
-    if (pat === 'meteor_rain') {
-      const cols = this.bossTelegraphColumns.length > 0
-        ? this.bossTelegraphColumns
-        : [this.birdX + 36, this.birdX + 140];
-      cols.forEach((cx, i) => {
-        this.bossProjectiles.push({
-          x: cx,
-          y: -18 - i * 32,
-          baseY: -18,
-          vx: -28,
-          vy: Math.max(195, spd * 0.9),
-          r: 12,
-          color: def.accentColor,
-          core,
-          age: 0,
-        });
-      });
-      return;
-    }
-
     if (pat === 'spiral_ring') {
       const count = enraged ? 6 : 5;
       for (let i = 0; i < count; i++) {
@@ -3338,7 +3390,7 @@ export class PixelWingEngine {
     }
 
     if (pat === 'volley') {
-      const safeSlot = Math.floor(Math.random() * 4);
+      const safeSlot = this.bossVolleySafeSlot;
       const heights = [76, 168, 260, 350];
       heights.forEach((hy, idx) => {
         if (idx === safeSlot) return;
@@ -3393,6 +3445,289 @@ export class PixelWingEngine {
         age: 0,
       });
     }
+  }
+
+  private getBossAttackColor(pat: BossAttackKind): { main: string; light: string } {
+    switch (pat) {
+      case 'lanes_beam':
+        return { main: '#f43f5e', light: '#fecdd3' };
+      case 'sweeping_laser':
+        return { main: '#38bdf8', light: '#e0f2fe' };
+      case 'volley':
+        return { main: '#f59e0b', light: '#fde68a' };
+      case 'burst_spread':
+        return { main: '#fb923c', light: '#fed7aa' };
+      case 'wave_orbs':
+        return { main: '#a855f7', light: '#e9d5ff' };
+      case 'spiral_ring':
+        return { main: '#2dd4bf', light: '#ccfbf1' };
+      case 'cross_barrage':
+        return { main: '#fb7185', light: '#ffe4e6' };
+    }
+  }
+
+  private drawBossTelegraphGuides(
+    ctx: CanvasRenderingContext2D,
+    bossPixelSize: number,
+    world: number,
+  ) {
+    const pat = this.bossActivePattern;
+    const { main, light } = this.getBossAttackColor(pat);
+    const ratio = Math.max(0, Math.min(1, this.bossTelegraphTimer / Math.max(0.01, this.bossTelegraphTotal)));
+    const urgency = 1 - ratio;
+    const blink = Math.floor(this.elapsed * (10 + urgency * 14)) % 2 === 0;
+    const strokeCol = blink ? main : light;
+    const originX = this.bossX - bossPixelSize * 5;
+    const enraged = this.bossHp <= Math.ceil(this.bossMaxHp * 0.5);
+
+    ctx.save();
+    if (pat === 'lanes_beam') {
+      for (const ly of this.bossTelegraphLanes) {
+        ctx.fillStyle = main;
+        ctx.globalAlpha = 0.14 + urgency * 0.16;
+        ctx.fillRect(0, ly - 10, Math.max(0, originX), 20);
+        ctx.globalAlpha = 0.9;
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([12, 6]);
+        ctx.beginPath();
+        ctx.moveTo(originX, ly);
+        ctx.lineTo(0, ly);
+        ctx.stroke();
+        // Left edge chevron warning marker
+        ctx.setLineDash([]);
+        ctx.fillStyle = blink ? '#fde047' : main;
+        ctx.fillRect(6, ly - 7, 12, 14);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(10, ly - 4, 4, 5);
+        ctx.fillRect(10, ly + 2, 4, 2);
+      }
+    } else if (pat === 'sweeping_laser' && this.bossTelegraphLanes.length >= 3) {
+      const topY = this.bossTelegraphLanes[0] - 16;
+      const botY = this.bossTelegraphLanes[this.bossTelegraphLanes.length - 1] + 16;
+      ctx.fillStyle = main;
+      ctx.globalAlpha = 0.12 + urgency * 0.14;
+      ctx.fillRect(0, topY, Math.max(0, originX), botY - topY);
+      ctx.globalAlpha = 0.92;
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([10, 6]);
+      for (const ly of this.bossTelegraphLanes) {
+        ctx.beginPath();
+        ctx.moveTo(originX, ly);
+        ctx.lineTo(0, ly);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      // Border lines on danger band edges
+      ctx.lineWidth = 1.5;
+      ctx.globalAlpha = 0.55;
+      ctx.beginPath();
+      ctx.moveTo(0, topY);
+      ctx.lineTo(originX, topY);
+      ctx.moveTo(0, botY);
+      ctx.lineTo(originX, botY);
+      ctx.stroke();
+    } else if (pat === 'volley') {
+      const allHeights = [76, 168, 260, 350];
+      const safeY = allHeights[this.bossVolleySafeSlot] ?? 168;
+      // Subtle safe corridor indicator
+      ctx.fillStyle = '#4ade80';
+      ctx.globalAlpha = 0.08 + (blink ? 0.05 : 0);
+      ctx.fillRect(0, safeY - 18, Math.max(0, originX), 36);
+      ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([10, 8]);
+      for (const ly of this.bossTelegraphLanes) {
+        ctx.beginPath();
+        ctx.moveTo(originX, ly);
+        ctx.lineTo(0, ly);
+        ctx.stroke();
+        // Arrowhead near boss pointing left
+        ctx.setLineDash([]);
+        ctx.fillStyle = strokeCol;
+        ctx.beginPath();
+        ctx.moveTo(originX - 10, ly);
+        ctx.lineTo(originX - 1, ly - 5);
+        ctx.lineTo(originX - 1, ly + 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.setLineDash([10, 8]);
+      }
+    } else if (pat === 'cross_barrage') {
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([8, 6]);
+      this.bossTelegraphLanes.forEach((ly, li) => {
+        const drift = li === 0 ? 34 : -34;
+        ctx.beginPath();
+        ctx.moveTo(originX, ly);
+        ctx.lineTo(0, ly + drift);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = strokeCol;
+        ctx.fillRect(originX - 6, ly - 5, 6, 10);
+        ctx.setLineDash([8, 6]);
+      });
+    } else if (pat === 'wave_orbs') {
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([6, 6]);
+      for (const y0 of this.bossTelegraphLanes) {
+        ctx.beginPath();
+        const steps = 28;
+        for (let s = 0; s <= steps; s++) {
+          const px = originX - (originX * s) / steps;
+          const tWave = (originX - px) * 0.025 + this.elapsed * 3.5;
+          const py = y0 + Math.sin(tWave) * 32;
+          if (s === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+    } else if (pat === 'spiral_ring') {
+      const count = enraged ? 6 : 5;
+      const len = Math.min(originX, 240);
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
+      for (let i = 0; i < count; i++) {
+        const ang = -0.52 + (i / (count - 1)) * 1.04;
+        ctx.beginPath();
+        ctx.moveTo(this.bossX - 24, this.bossY);
+        ctx.lineTo(
+          this.bossX - 24 - Math.cos(ang) * len,
+          this.bossY + Math.sin(ang) * len,
+        );
+        ctx.stroke();
+      }
+    } else {
+      // burst_spread
+      const spreadAngles = world >= 7 || enraged ? [-0.38, -0.14, 0.14, 0.38] : [-0.32, 0, 0.32];
+      const len = Math.min(originX, 260);
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([9, 6]);
+      for (const ang of spreadAngles) {
+        ctx.beginPath();
+        ctx.moveTo(this.bossX - 24, this.bossY);
+        ctx.lineTo(
+          this.bossX - 24 - Math.cos(ang) * len,
+          this.bossY + Math.sin(ang) * len,
+        );
+        ctx.stroke();
+      }
+    }
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  private drawBossTelegraphCard(ctx: CanvasRenderingContext2D, bossPixelSize: number) {
+    const pat = this.bossActivePattern;
+    const t = TRANSLATIONS[this.language];
+    const label = t.bossAttackNames[pat];
+    const { main, light } = this.getBossAttackColor(pat);
+    const ratio = Math.max(0, Math.min(1, this.bossTelegraphTimer / Math.max(0.01, this.bossTelegraphTotal)));
+    const pulse = ratio < 0.32 && Math.floor(this.elapsed * 18) % 2 === 0;
+
+    ctx.save();
+    ctx.font = 'bold 7px "Press Start 2P", monospace';
+    const textW = Math.ceil(ctx.measureText(label).width);
+    const iconBox = 18;
+    const padX = 7;
+    const cardW = Math.max(92, padX * 2 + iconBox + 6 + textW);
+    const cardH = 29;
+    const rawX = this.bossX - cardW / 2;
+    const cardX = Math.round(Math.max(8, Math.min(this.width - cardW - 8, rawX)));
+    const minTop = Math.max(58, -this.viewOffsetY + 58);
+    const rawY = this.bossY - bossPixelSize * 7 - cardH - 12;
+    const cardY = Math.round(Math.max(minTop, Math.min(PLAY_HEIGHT - cardH - 40, rawY)));
+
+    // Translucent dark arcade frame
+    ctx.fillStyle = 'rgba(11, 18, 32, 0.92)';
+    ctx.fillRect(cardX, cardY, cardW, cardH);
+    ctx.strokeStyle = pulse ? '#fde047' : main;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(cardX, cardY, cardW, cardH);
+
+    // Icon badge
+    const ix = cardX + padX;
+    const iy = cardY + 5;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.95)';
+    ctx.fillRect(ix, iy, iconBox, 14);
+    ctx.strokeStyle = main;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(ix, iy, iconBox, 14);
+
+    // Minimal crisp icon per pattern
+    ctx.fillStyle = pulse ? '#ffffff' : light;
+    if (pat === 'lanes_beam') {
+      ctx.fillRect(ix + 2, iy + 3, 14, 2);
+      ctx.fillRect(ix + 2, iy + 9, 14, 2);
+    } else if (pat === 'sweeping_laser') {
+      ctx.fillRect(ix + 2, iy + 2, 14, 2);
+      ctx.fillRect(ix + 2, iy + 6, 14, 2);
+      ctx.fillRect(ix + 2, iy + 10, 14, 2);
+    } else if (pat === 'volley') {
+      ctx.fillRect(ix + 3, iy + 2, 4, 3);
+      ctx.fillRect(ix + 7, iy + 6, 4, 3);
+      ctx.fillRect(ix + 11, iy + 10, 4, 3);
+    } else if (pat === 'cross_barrage') {
+      ctx.strokeStyle = light;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(ix + 3, iy + 3);
+      ctx.lineTo(ix + 15, iy + 11);
+      ctx.moveTo(ix + 3, iy + 11);
+      ctx.lineTo(ix + 15, iy + 3);
+      ctx.stroke();
+    } else if (pat === 'wave_orbs') {
+      ctx.strokeStyle = light;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(ix + 2, iy + 7);
+      ctx.quadraticCurveTo(ix + 6, iy + 1, ix + 9, iy + 7);
+      ctx.quadraticCurveTo(ix + 12, iy + 13, ix + 16, iy + 7);
+      ctx.stroke();
+    } else if (pat === 'spiral_ring') {
+      ctx.strokeStyle = light;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(ix + 9, iy + 7, 4.5, 0, Math.PI * 1.5);
+      ctx.stroke();
+      ctx.fillRect(ix + 8, iy + 6, 2, 2);
+    } else {
+      // burst_spread fan
+      ctx.strokeStyle = light;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(ix + 15, iy + 7);
+      ctx.lineTo(ix + 3, iy + 2);
+      ctx.moveTo(ix + 15, iy + 7);
+      ctx.lineTo(ix + 3, iy + 7);
+      ctx.moveTo(ix + 15, iy + 7);
+      ctx.lineTo(ix + 3, iy + 12);
+      ctx.stroke();
+    }
+
+    // Attack name text
+    ctx.fillStyle = pulse ? '#fde047' : '#f8fafc';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillText(label, ix + iconBox + 6, cardY + 12);
+
+    // Draining charge progress bar at bottom of card
+    const barX = cardX + padX;
+    const barY = cardY + cardH - 7;
+    const barW = cardW - padX * 2;
+    const barH = 4;
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.fillRect(barX, barY, barW, barH);
+    ctx.fillStyle = pulse ? '#fde047' : main;
+    ctx.fillRect(barX, barY, Math.max(2, Math.round(barW * ratio)), barH);
+
+    ctx.restore();
   }
 
   private updatePowerUpsAndRivals(dt: number, worldSpeed: number) {
@@ -3909,44 +4244,8 @@ export class PixelWingEngine {
         }
       }
 
-      if (this.bossTelegraphTimer > 0) {
-        const blink = Math.floor(this.elapsed * 18) % 2 === 0;
-        ctx.save();
-        ctx.strokeStyle =
-          this.bossActivePattern === 'sweeping_laser'
-            ? blink
-              ? '#38bdf8'
-              : '#e0f2fe'
-            : blink
-              ? '#f43f5e'
-              : '#fde047';
-        ctx.lineWidth =
-          this.bossActivePattern === 'lanes_beam' || this.bossActivePattern === 'sweeping_laser'
-            ? 4
-            : 2.5;
-        ctx.setLineDash([10, 6]);
-        for (const ly of this.bossTelegraphLanes) {
-          ctx.beginPath();
-          ctx.moveTo(this.bossX - bossPixelSize * 5, ly);
-          ctx.lineTo(0, ly);
-          ctx.stroke();
-        }
-        // Vertical meteor rain warning lines & sky indicators
-        for (const cx of this.bossTelegraphColumns) {
-          ctx.strokeStyle = blink ? '#fb923c' : '#fde047';
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.moveTo(cx, -this.viewOffsetY);
-          ctx.lineTo(cx, PLAY_HEIGHT);
-          ctx.stroke();
-          ctx.fillStyle = blink ? '#ef4444' : '#fde047';
-          ctx.fillRect(cx - 8, 8, 16, 12);
-          ctx.fillStyle = '#0f172a';
-          ctx.fillRect(cx - 2, 10, 4, 6);
-          ctx.fillRect(cx - 2, 17, 4, 2);
-        }
-        ctx.setLineDash([]);
-        ctx.restore();
+      if (this.bossAttackPhase === 'telegraph' && this.bossTelegraphTimer > 0) {
+        this.drawBossTelegraphGuides(ctx, bossPixelSize, def.world);
       }
 
       // Escort energy tethers + drones
@@ -4008,6 +4307,9 @@ export class PixelWingEngine {
         bossPixelSize,
         this.bossHp <= Math.ceil(this.bossMaxHp * 0.5),
       );
+      if (this.bossAttackPhase === 'telegraph' && this.bossTelegraphTimer > 0) {
+        this.drawBossTelegraphCard(ctx, bossPixelSize);
+      }
     }
 
     // Active Laser beams (player->boss, player->rival, boss lanes)
@@ -4804,6 +5106,46 @@ export class PixelWingEngine {
         PIPE_WIDTH + PIPE_CAP_OVERHANG * 2,
         PIPE_CAP_HEIGHT,
       );
+
+      // Brecha Precisa (reflex_turbo): golden center line, exact ±18px target band & hit flash
+      if (this.partyVariant === 'reflex_turbo') {
+        const bandTop = Math.round(p.gapY - 18);
+        const bandH = 36;
+        const flash = p.perfectFlashTimer ? Math.min(1, p.perfectFlashTimer / 0.55) : 0;
+        const bandX = x - PIPE_CAP_OVERHANG;
+        const bandW = PIPE_WIDTH + PIPE_CAP_OVERHANG * 2;
+        ctx.save();
+        ctx.fillStyle = `rgba(253, 224, 71, ${(0.16 + flash * 0.45).toFixed(3)})`;
+        ctx.fillRect(bandX, bandTop, bandW, bandH);
+
+        // Top & bottom subtle target rails
+        ctx.fillStyle = `rgba(251, 191, 36, ${(0.55 + flash * 0.4).toFixed(3)})`;
+        ctx.fillRect(bandX, bandTop, bandW, 2);
+        ctx.fillRect(bandX, bandTop + bandH - 2, bandW, 2);
+
+        // Crisp golden dashed center line
+        ctx.strokeStyle = flash > 0 ? '#fef08a' : '#fbbf24';
+        ctx.lineWidth = flash > 0 ? 3 : 2;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.moveTo(bandX - 6, Math.round(p.gapY));
+        ctx.lineTo(bandX + bandW + 6, Math.round(p.gapY));
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Side precision chevrons / ticks
+        ctx.fillStyle = flash > 0 ? '#fef9c3' : '#fde047';
+        ctx.fillRect(bandX - 6, Math.round(p.gapY) - 5, 4, 10);
+        ctx.fillRect(bandX + bandW + 2, Math.round(p.gapY) - 5, 4, 10);
+
+        if (flash > 0) {
+          ctx.strokeStyle = `rgba(254, 240, 138, ${flash.toFixed(3)})`;
+          ctx.lineWidth = 3;
+          const pad = (1 - flash) * 14;
+          ctx.strokeRect(bandX - pad, bandTop - pad * 0.5, bandW + pad * 2, bandH + pad);
+        }
+        ctx.restore();
+      }
       return;
     }
 
